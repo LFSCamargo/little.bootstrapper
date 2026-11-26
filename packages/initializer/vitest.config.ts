@@ -4,6 +4,11 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    env: {
+      // Ink suppresses streamed output on CI, which breaks interactive TUI unit
+      // tests that assert on rendered frames. Force it off in the test process.
+      CI: 'false',
+    },
     include: [
       'src/**/__tests__/**/*.test.ts',
       'src/**/__tests__/**/*.test.tsx',

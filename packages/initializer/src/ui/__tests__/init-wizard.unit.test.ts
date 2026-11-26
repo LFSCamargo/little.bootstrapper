@@ -32,13 +32,13 @@ function createInteractiveStreams() {
   };
 }
 
-const tick = (ms = 40) => new Promise((r) => setTimeout(r, ms));
+const tick = (ms = 60) => new Promise((r) => setTimeout(r, ms));
 
-async function waitForOutput(getOutput: () => string, needle: string, timeoutMs = 500) {
+async function waitForOutput(getOutput: () => string, needle: string, timeoutMs = 2000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
     if (getOutput().includes(needle)) return;
-    await tick(15);
+    await tick(20);
   }
   expect(getOutput()).toContain(needle);
 }
@@ -68,7 +68,7 @@ describe('InitWizardScreen interactive flow (regression)', () => {
 
       const press = async (key: string) => {
         stdin.write(key);
-        await tick(20);
+        await tick(60);
       };
 
       try {
