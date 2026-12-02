@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 jobs:
   verify-and-release:
@@ -24,7 +25,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          registry-url: 'https://registry.npmjs.org'
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@lfscamargo'
       - name: Install Yarn v4 & Dependencies
         run: |
           corepack enable
@@ -58,22 +60,18 @@ jobs:
           VER="${TAG_NAME#v}"
           node -e "
             const fs = require('fs');
-            const md = fs.readFileSync('CHANGELOG.md', 'utf8');
+            const md = fs.readFileSync('packages/initializer/CHANGELOG.md', 'utf8');
             const escaped = '${VER}'.replace(/\\./g, '\\\\.');
             const m = md.match(new RegExp('## \\\\[' + escaped + '\\\\][^\\n]*\\n([\\s\\S]*?)(?=\\n## \\\\[|$)'));
             const notes = m ? m[1].trim() : 'Release ${TAG_NAME}';
             fs.writeFileSync('/tmp/release-notes.md', notes + '\n');
           "
-      - name: Publish @little-bootstrapper/ui-cli & @little-bootstrapper/initializer to npm
+      - name: Bundle CLI for publishing
+        run: node packages/initializer/scripts/bundle.mjs
+      - name: Publish @lfscamargo/little.bootstrapper to GitHub Packages
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "NPM_TOKEN not configured; skipping npm publish"
-            exit 0
-          fi
-          npm publish packages/ui-cli --access public
-          npm publish packages/initializer --access public
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm publish packages/initializer
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:

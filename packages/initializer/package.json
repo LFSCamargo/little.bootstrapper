@@ -1,13 +1,25 @@
 {
-  "name": "@little-bootstrapper/initializer",
-  "version": "1.0.0",
+  "name": "@lfscamargo/little.bootstrapper",
+  "version": "0.1.0",
   "description": "little.bootstrapper Universal AI Agent Project Initializer CLI",
   "type": "module",
-  "main": "dist/cli.js",
-  "types": "dist/cli.d.ts",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LFSCamargo/little.bootstrapper.git",
+    "directory": "packages/initializer"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "files": [
+    "dist/cli.js",
+    "CHANGELOG.md"
+  ],
   "bin": {
-    "little-bootstrapper": "dist/cli.js",
-    "planet-express": "dist/cli.js"
+    "little-bootstrapper": "dist/cli.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -19,11 +31,11 @@
     "test:e2e": "vitest run tests/e2e",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "lint": "tsc --noEmit -p tsconfig.json"
+    "lint": "tsc --noEmit -p tsconfig.json",
+    "bundle": "node scripts/bundle.mjs"
   },
   "dependencies": {
     "@inkjs/ui": "2.0.0",
-    "@little-bootstrapper/ui-cli": "workspace:*",
     "chalk": "5.4.1",
     "ink": "6.8.0",
     "ink-text-input": "6.0.0",
@@ -32,9 +44,11 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@little-bootstrapper/ui-cli": "workspace:*",
     "@types/node": "22.14.0",
     "@types/react": "19.3.0",
     "@vitest/coverage-v8": "3.1.1",
+    "esbuild": "0.25.12",
     "tsx": "4.23.15",
     "typescript": "5.8.3",
     "vitest": "3.1.1"

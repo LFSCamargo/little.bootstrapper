@@ -1000,9 +1000,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@little-bootstrapper/initializer@workspace:packages/initializer":
+"@lfscamargo/little.bootstrapper@workspace:packages/initializer":
   version: 0.0.0-use.local
-  resolution: "@little-bootstrapper/initializer@workspace:packages/initializer"
+  resolution: "@lfscamargo/little.bootstrapper@workspace:packages/initializer"
   dependencies:
     "@inkjs/ui": "npm:2.0.0"
     "@little-bootstrapper/ui-cli": "workspace:*"
@@ -1010,6 +1010,7 @@ __metadata:
     "@types/react": "npm:19.3.0"
     "@vitest/coverage-v8": "npm:3.1.1"
     chalk: "npm:5.4.1"
+    esbuild: "npm:0.25.12"
     ink: "npm:6.8.0"
     ink-text-input: "npm:6.0.0"
     prettier: "npm:3.5.3"
@@ -1020,7 +1021,6 @@ __metadata:
     zod: "npm:4.6.7"
   bin:
     little-bootstrapper: dist/cli.js
-    planet-express: dist/cli.js
   languageName: unknown
   linkType: soft
 
@@ -2933,7 +2933,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"esbuild@npm:^0.25.0":
+"esbuild@npm:0.25.12, esbuild@npm:^0.25.0":
   version: 0.25.12
   resolution: "esbuild@npm:0.25.12"
   dependencies:
