@@ -4,6 +4,10 @@ All notable changes to the Planet Express CLI package are tracked here.
 
 ## [Unreleased]
 
+### Fixed
+
+- CLI (Ink) apps now always get the separated `packages/ui-cli` package; the generated CLI app depends on it and renders through it.
+
 ## [0.1.0] - 2026-12-02
 
 First public release, published to GitHub Packages as `@lfscamargo/little.bootstrapper` with the `little-bootstrapper` binary.

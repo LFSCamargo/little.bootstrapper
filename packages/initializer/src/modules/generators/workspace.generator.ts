@@ -1176,6 +1176,10 @@ async function scaffoldGenericWorkspace(
     deps.ink = getPinnedVersion('ink');
     deps['@inkjs/ui'] = getPinnedVersion('@inkjs/ui');
     deps.react = getPinnedVersion('react');
+    if (bucket === 'app') {
+      // Terminal UI components live in the separated packages/ui-cli package.
+      deps[`${scope}/ui-cli`] = getWorkspaceDepVersion(config.stack.packageManager);
+    }
   }
 
   const pkgJson = {
@@ -1262,7 +1266,7 @@ async function scaffoldGenericWorkspace(
   if (entry.framework === 'ink' && bucket === 'app') {
     await fs.writeFile(
       path.join(dir, 'src/main.tsx'),
-      `import React from 'react';\nimport { render, Text } from 'ink';\nimport { describePackage } from './index.js';\nconst app = render(<Text>{describePackage()} ready</Text>);\nconst exit = app.waitUntilExit();\napp.unmount();\nawait exit;\n`,
+      `import React from 'react';\nimport { render } from 'ink';\nimport { StatusMessage } from '${scope}/ui-cli';\nimport { describePackage } from './index.js';\nconst app = render(<StatusMessage variant="success">{describePackage()} ready</StatusMessage>);\nconst exit = app.waitUntilExit();\napp.unmount();\nawait exit;\n`,
     );
     created.push(`${relBase}/src/main.tsx`);
   }

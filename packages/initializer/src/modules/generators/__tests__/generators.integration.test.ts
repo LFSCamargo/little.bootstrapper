@@ -56,10 +56,16 @@ describe('modules/generators (integration)', () => {
         },
       };
 
-      expect(resolveRequiredUiPackages(config)).toEqual(['ui-web']);
+      expect(resolveRequiredUiPackages(config)).toEqual(['ui-cli', 'ui-web']);
       const res = await generateProject(tmpDir, config);
-      expect(res.uiPackagesCreated).toEqual(['ui-web']);
-      expect(res.filesCreated).not.toContain('packages/ui-cli/package.json');
+      expect(res.uiPackagesCreated).toEqual(['ui-cli', 'ui-web']);
+      expect(res.filesCreated).toContain('packages/ui-cli/package.json');
+      const cliPkg = JSON.parse(
+        await fs.readFile(path.join(tmpDir, 'apps/cli/package.json'), 'utf-8'),
+      );
+      expect(cliPkg.dependencies[`@${config.project.name}/ui-cli`]).toBe('workspace:*');
+      const cliMain = await fs.readFile(path.join(tmpDir, 'apps/cli/src/main.tsx'), 'utf-8');
+      expect(cliMain).toContain(`from '@${config.project.name}/ui-cli'`);
       expect(res.filesCreated).toContain('packages/ui-web/components.json');
       expect(res.filesCreated).toContain('.yarnrc.yml');
       expect(res.filesCreated).toContain('.yarn/releases/yarn-4.19.0.cjs');
@@ -152,7 +158,7 @@ describe('modules/generators (integration)', () => {
 
       const vRes = await generateProject(tmpVitest, vitestConfig);
       expect(vRes.filesCreated).toContain('vitest.config.ts');
-      expect(vRes.filesCreated).not.toContain('packages/ui-cli/vitest.config.ts');
+      expect(vRes.filesCreated).toContain('packages/ui-cli/vitest.config.ts');
       expect(vRes.filesCreated).toContain('packages/ui-web/vitest.config.ts');
 
       const vCfgText = await fs.readFile(path.join(tmpVitest, 'vitest.config.ts'), 'utf-8');

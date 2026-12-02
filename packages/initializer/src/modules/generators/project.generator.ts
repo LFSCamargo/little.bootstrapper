@@ -121,6 +121,11 @@ export function resolveRequiredUiPackages(
 
   const required: ('ui-cli' | 'ui-web' | 'ui-mobile')[] = [];
 
+  // CLI apps always get their terminal UI components split into packages/ui-cli.
+  if (appFrameworks.has('ink') || config.workspace.apps.some((a) => a.kind === 'cli')) {
+    required.push('ui-cli');
+  }
+
   if (WEB_FRAMEWORKS.some((f) => appFrameworks.has(f))) {
     required.push('ui-web');
   }
@@ -148,7 +153,8 @@ async function scaffoldSeparatedUiPackage(
       version: '0.1.0',
       private: true,
       type: 'module',
-      main: 'src/index.ts',
+      main: 'dist/index.js',
+      types: 'dist/index.d.ts',
       scripts: {
         build: 'tsc -p tsconfig.json',
         typecheck: 'tsc --noEmit -p tsconfig.json',
