@@ -2,13 +2,13 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { format, getFileInfo } from 'prettier';
 import type { BootstrapConfig } from '../../types/index.js';
+import { LANGUAGE_FILE_NAMING, isFileNamingAllowed } from '../architecture/index.js';
 
 export const UNSUPPORTED_TEMPLATES = new Set([
   'anchor',
   'soroban-sdk',
   'near-sdk',
   'stylus-sdk',
-  'tauri',
   'react-native',
   'lynx',
 ]);
@@ -29,6 +29,10 @@ export function validateInitialization(config: BootstrapConfig): void {
   if (!config.stack.monorepo)
     throw new Error('Single-package initialization is not implemented. Enable monorepo mode.');
   for (const entry of [...config.workspace.apps, ...config.workspace.packages]) {
+    if (entry.fileNaming && !isFileNamingAllowed(entry.language, entry.fileNaming))
+      throw new Error(
+        `File naming ${entry.fileNaming} is not supported for ${entry.language} workspace ${entry.name} (allowed: ${LANGUAGE_FILE_NAMING[entry.language].join(', ')}).`,
+      );
     if (UNSUPPORTED_TEMPLATES.has(entry.framework))
       throw new Error(
         `Template ${entry.framework} is not implemented; no project files were written.`,

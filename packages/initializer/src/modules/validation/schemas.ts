@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   ADDITIONAL_TOOLS,
   AI_AGENTS,
+  APPLICATION_TYPES,
   FRAMEWORKS,
   LANGUAGES,
   MARKETPLACE_RULES,
@@ -11,9 +12,11 @@ import {
   VERIFIED_MCPS,
   WORKSPACE_KINDS,
 } from '../catalog/index.js';
+import { LANGUAGE_FILE_NAMING, isFileNamingAllowed } from '../architecture/index.js';
 import type {
   AIAgent,
   AdditionalTool,
+  ApplicationType,
   ArchitecturePattern,
   FileNamingConvention,
   FolderOrganization,
@@ -37,6 +40,10 @@ export const PackageManagerSchema = enumFromList<PackageManager>(PACKAGE_MANAGER
 export const RootLinterSchema = enumFromList<RootLinter>(ROOT_LINTERS.map((l) => l.id));
 
 export const WorkspaceKindSchema = enumFromList<WorkspaceKind>(WORKSPACE_KINDS.map((k) => k.id));
+
+export const ApplicationTypeSchema = enumFromList<ApplicationType>(
+  APPLICATION_TYPES.map((t) => t.id),
+);
 
 export const LanguageSchema = enumFromList<Language>(LANGUAGES.map((l) => l.id));
 
@@ -69,6 +76,11 @@ export const FolderOrganizationSchema = z.enum([
   'feature-based',
   'module-based',
 ] satisfies FolderOrganization[]);
+
+/** Exact semver Node.js version (no leading "v"), as written to .nvmrc. */
+export const NodeVersionSchema = z
+  .string()
+  .regex(/^\d+\.\d+\.\d+$/, 'Node.js version must be an exact version like 24.1.0');
 
 export const FileNamingSchema = z.enum([
   'kebab-case',
@@ -141,8 +153,16 @@ export const WorkspaceEntrySchema = z
     language: LanguageSchema,
     framework: FrameworkSchema,
     kind: WorkspaceKindSchema.optional(),
+    fileNaming: FileNamingSchema.optional(),
   })
   .superRefine((entry, ctx) => {
+    if (entry.fileNaming && !isFileNamingAllowed(entry.language, entry.fileNaming)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['fileNaming'],
+        message: `File naming ${entry.fileNaming} is not supported for ${entry.language} (allowed: ${LANGUAGE_FILE_NAMING[entry.language].join(', ')})`,
+      });
+    }
     const framework = FRAMEWORKS.find((fw) => fw.id === entry.framework);
     if (framework?.language && framework.language !== entry.language) {
       ctx.addIssue({
@@ -188,8 +208,10 @@ export const BootstrapConfigSchema = z.object({
     codeowners: z.boolean(),
   }),
   stack: z.object({
+    applicationTypes: z.array(ApplicationTypeSchema).min(1).optional(),
     languages: z.array(LanguageSchema).min(1, 'Select at least one language'),
     packageManager: PackageManagerSchema,
+    nodeVersion: NodeVersionSchema.optional(),
     monorepo: z.boolean(),
     useMakefiles: z.boolean(),
     linter: RootLinterSchema.optional(),
@@ -216,10 +238,13 @@ export const InitCommandArgsSchema = z
     author: AuthorHandleSchema,
     codeowners: z.boolean(),
     monorepo: z.boolean(),
+    applicationTypes: z.array(ApplicationTypeSchema).min(1).optional(),
     languages: z.array(LanguageSchema).min(1, 'At least one language is required'),
     packageManager: PackageManagerSchema,
+    nodeVersion: NodeVersionSchema.optional(),
     linter: RootLinterSchema.optional(),
     prettier: z.boolean().optional(),
+    fileNaming: FileNamingSchema.optional(),
     frameworks: z.array(FrameworkSchema),
     mcps: z.array(McpServerIdSchema),
     domains: z.array(ProjectDomainSchema).optional(),

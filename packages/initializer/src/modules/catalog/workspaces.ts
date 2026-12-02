@@ -1,14 +1,41 @@
-import type { Framework, Language, PackageManager, WorkspaceEntry } from '../../types/index.js';
-import { FRAMEWORKS, getFrameworksForWorkspace } from './catalog.js';
+import type {
+  ApplicationType,
+  Framework,
+  Language,
+  PackageManager,
+  WorkspaceEntry,
+} from '../../types/index.js';
+import {
+  FRAMEWORKS,
+  filterFrameworksByApplicationTypes,
+  getFrameworksForWorkspace,
+  isWorkspaceKindAllowed,
+} from './catalog.js';
 
-export function recommendedFrameworks(languages: readonly Language[]): Framework[] {
+export function recommendedFrameworks(
+  languages: readonly Language[],
+  applicationTypes?: readonly ApplicationType[],
+): Framework[] {
   const defaults: Record<Language, Framework[]> = {
-    typescript: ['hono', 'ink', 'nextjs', 'vitest', 'playwright', 'shadcn', 'aceternity-ui'],
+    typescript: [
+      'hono',
+      'ink',
+      'nextjs',
+      'tauri',
+      'vitest',
+      'playwright',
+      'shadcn',
+      'aceternity-ui',
+    ],
     golang: ['chi'],
     rust: ['axum'],
     solidity: ['foundry'],
   };
-  return languages.flatMap((language) => defaults[language]);
+  const recommended = languages.flatMap((language) => defaults[language]);
+  // Without an explicit application-type selection keep the historical defaults (no desktop).
+  if (!applicationTypes?.length) return recommended.filter((id) => id !== 'tauri');
+  const items = recommended.map((id) => FRAMEWORKS.find((fw) => fw.id === id) ?? { id });
+  return filterFrameworksByApplicationTypes(items, applicationTypes).map((fw) => fw.id);
 }
 
 /** Keep workspace choices consistent when languages or selected frameworks change. */
@@ -39,6 +66,7 @@ export function defaultWorkspaces(
   languages: Language[],
   frameworks: Framework[],
   pm: PackageManager,
+  applicationTypes?: readonly ApplicationType[],
 ) {
   const unsupported = frameworks.find((fw) =>
     ['anchor', 'soroban-sdk', 'near-sdk', 'stylus-sdk'].includes(fw),
@@ -48,7 +76,8 @@ export function defaultWorkspaces(
   const apps: WorkspaceEntry[] = [];
   const packages: WorkspaceEntry[] = [];
   const selected = [...new Set(frameworks)].map((id) => FRAMEWORKS.find((fw) => fw.id === id));
-  for (const kind of ['backend', 'web', 'cli', 'contracts'] as const) {
+  for (const kind of ['backend', 'web', 'desktop', 'cli', 'contracts'] as const) {
+    if (!isWorkspaceKindAllowed(kind, applicationTypes)) continue;
     const bucket = kind === 'contracts' ? packages : apps;
     const base = kind === 'backend' ? 'api' : kind;
     for (const fw of selected) {

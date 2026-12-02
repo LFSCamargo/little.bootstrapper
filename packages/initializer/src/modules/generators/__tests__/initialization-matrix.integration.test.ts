@@ -24,6 +24,7 @@ const templates: [Framework, Language, WorkspaceKind, string][] = [
   ['nextjs', 'typescript', 'web', 'src/app/page.tsx'],
   ['react-vite', 'typescript', 'web', 'index.html'],
   ['nuxtjs', 'typescript', 'web', 'src/app.vue'],
+  ['tauri', 'typescript', 'desktop', 'src-tauri/tauri.conf.json'],
   ['ink', 'typescript', 'cli', 'src/main.tsx'],
   ...(['chi', 'gin', 'echo', 'fiber'] as const).map(
     (fw): [Framework, Language, WorkspaceKind, string] => [fw, 'golang', 'backend', 'main.go'],

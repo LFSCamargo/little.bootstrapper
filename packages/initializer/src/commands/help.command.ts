@@ -12,7 +12,7 @@ export function runHelpCommand(parsed: ParsedArgs): { handled: boolean; exitCode
     console.log('Usage: little-bootstrapper [command] [options]\n');
     console.log('Commands:');
     console.log(
-      '  init [--yes | --dry-run] [--name <n>] [--languages <ids>] [--frameworks <ids>] [--pm <manager>] [--domains <d>] [--no-coverage] [--coverage-threshold <0-100>] [--out <dir>]',
+      '  init [--yes | --dry-run] [--name <n>] [--app-types <cli,mobile,web,desktop,backend>] [--languages <ids>] [--file-naming <ts-convention>] [--frameworks <ids>] [--pm <manager>] [--node <version>] [--domains <d>] [--no-coverage] [--coverage-threshold <0-100>] [--out <dir>]',
     );
     console.log(
       '                                                          Initialize Setup (CORE) + rules & coverage',

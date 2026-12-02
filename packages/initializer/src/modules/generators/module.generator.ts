@@ -3,7 +3,12 @@ import { scaffoldNativeModule } from './native-module.generator.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { BootstrapConfig, Language } from '../../types/index.js';
-import { formatFileName, getLanguageExtension, getTestFileName } from '../architecture/index.js';
+import {
+  formatFileName,
+  getLanguageExtension,
+  getTestFileName,
+  resolveFileNaming,
+} from '../architecture/index.js';
 import { ModuleNameSchema, BootstrapConfigSchema } from '../validation/index.js';
 
 export async function loadBootstrapConfig(dir: string): Promise<BootstrapConfig | null> {
@@ -47,7 +52,8 @@ export async function generateModule(
   targetDir = path.join(targetDir, base);
   const ext = getLanguageExtension(lang);
   const words = moduleName.split(/[^a-zA-Z0-9]+/).filter(Boolean);
-  const baseName = formatFileName(words, config.architecture.fileNaming);
+  const naming = resolveFileNaming(selected ?? { language: lang }, config.architecture.fileNaming);
+  const baseName = formatFileName(words, naming);
   const testFileName = getTestFileName(baseName, lang);
 
   const created: string[] = [];

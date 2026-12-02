@@ -34,7 +34,7 @@ function createInteractiveStreams() {
 
 const tick = (ms = 60) => new Promise((r) => setTimeout(r, ms));
 
-async function waitForOutput(getOutput: () => string, needle: string, timeoutMs = 2000) {
+async function waitForOutput(getOutput: () => string, needle: string, timeoutMs = 5000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
     if (getOutput().includes(needle)) return;
@@ -72,7 +72,10 @@ describe('InitWizardScreen interactive flow (regression)', () => {
       };
 
       try {
-        // 1. repo-name -> 2. description -> 3. author -> 4. codeowners -> 5. languages
+        // 1. app-types -> 2. repo-name -> 3. description -> 4. author -> 5. codeowners -> 6. languages
+        await waitForOutput(getOutput, 'What kind of applications will you build?');
+        expect(getOutput()).toContain('Desktop');
+        await press('\r');
         await waitForOutput(getOutput, 'Repo Name (no spaces):');
         await press('\r');
         await waitForOutput(getOutput, 'Description:');
@@ -90,7 +93,11 @@ describe('InitWizardScreen interactive flow (regression)', () => {
 
         await waitForOutput(getOutput, 'JS/TS Package Manager:');
 
-        // 6. package-manager: press Enter on default ('yarn') -> must proceed to root-linter
+        // 6. package-manager: press Enter on default ('yarn') -> Node.js version for .nvmrc
+        await press('\r');
+        await waitForOutput(getOutput, 'Node.js version for .nvmrc');
+        expect(getOutput()).toContain('Why these versions:');
+        expect(getOutput()).toContain('Active LTS (recommended)');
         await press('\r');
         await waitForOutput(getOutput, 'Root-Only Linter');
 
@@ -124,7 +131,12 @@ describe('InitWizardScreen interactive flow (regression)', () => {
         await waitForOutput(getOutput, 'Folder Organization');
 
         await press('\r');
-        await waitForOutput(getOutput, 'File Naming Convention:');
+        await waitForOutput(getOutput, 'File Naming Convention: per App / Package');
+        expect(getOutput()).toContain('Change apps/web (kebab-case)');
+        if (native) {
+          expect(getOutput()).toContain('snake_case (required)');
+          expect(getOutput()).not.toContain('Change apps/api-chi');
+        }
 
         await press('\r');
         await waitForOutput(getOutput, 'Test File Organization:');

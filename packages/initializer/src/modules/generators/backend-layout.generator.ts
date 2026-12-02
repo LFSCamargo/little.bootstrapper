@@ -23,7 +23,7 @@ export async function scaffoldHexagonalBackend(
     );
     await fs.writeFile(
       path.join(dir, 'src/main.rs'),
-      'pub mod adapters;\npub mod domain;\npub mod ports;\n\n#[tokio::main]\nasync fn main() -> Result<(), Box<dyn std::error::Error>> { adapters::http::serve().await }\n',
+      'pub mod adapters;\npub mod domain;\npub mod ports;\n\n#[tokio::main]\nasync fn main() -> Result<(), Box<dyn std::error::Error>> {\n    adapters::http::serve().await\n}\n',
     );
     return [
       'src/main.rs',

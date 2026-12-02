@@ -1,6 +1,7 @@
 import type {
   AIAgent,
   AdditionalTool,
+  ApplicationType,
   Framework,
   Language,
   PackageManager,
@@ -48,6 +49,63 @@ export const ROOT_LINTERS: CatalogItem<RootLinter>[] = [
   },
 ];
 
+export const APPLICATION_TYPES: CatalogItem<ApplicationType>[] = [
+  { id: 'cli', label: 'CLI', description: 'Command-line tools and terminal UIs (Ink)' },
+  {
+    id: 'mobile',
+    label: 'Mobile',
+    description: 'Mobile styling & rules (React Native / Lynx templates not yet implemented)',
+  },
+  { id: 'web', label: 'Web', description: 'Web apps, design systems, CSS & browser e2e' },
+  { id: 'desktop', label: 'Desktop', description: 'Cross-platform desktop apps (Tauri)' },
+  { id: 'backend', label: 'Backend', description: 'HTTP APIs, services & ORMs' },
+];
+
+export const DEFAULT_APPLICATION_TYPES: ApplicationType[] = ['cli', 'web', 'backend'];
+
+/**
+ * Which application types a framework category serves. Categories that are not listed
+ * (Testing, Lint/Format, smart contracts) stay available for every selection.
+ */
+const CATEGORY_APPLICATION_TYPES: Record<string, ApplicationType[]> = {
+  'App / CLI': ['cli'],
+  Web: ['web'],
+  Desktop: ['desktop'],
+  Mobile: ['mobile'],
+  'Mobile CSS': ['mobile'],
+  'Web DS': ['web', 'desktop'],
+  'Marketing DS': ['web', 'desktop'],
+  CSS: ['web', 'desktop'],
+  Animations: ['web', 'desktop', 'mobile'],
+  'REST API': ['backend'],
+  'Go REST API': ['backend'],
+  'Rust REST API': ['backend'],
+  'ORM/ODM': ['backend'],
+};
+
+/** Keep frameworks relevant to the selected application types (all when none selected). */
+export function filterFrameworksByApplicationTypes<T extends { id: string; category?: string }>(
+  frameworks: T[],
+  applicationTypes: readonly ApplicationType[] | undefined,
+): T[] {
+  if (!applicationTypes?.length) return frameworks;
+  return frameworks.filter((fw) => {
+    const types = fw.category ? CATEGORY_APPLICATION_TYPES[fw.category] : undefined;
+    return !types || types.some((type) => applicationTypes.includes(type));
+  });
+}
+
+const APP_WORKSPACE_KINDS = new Set<WorkspaceKind>(['backend', 'web', 'cli', 'mobile', 'desktop']);
+
+/** Application workspace kinds must match a selected application type; packages always pass. */
+export function isWorkspaceKindAllowed(
+  kind: WorkspaceKind,
+  applicationTypes: readonly ApplicationType[] | undefined,
+): boolean {
+  if (!applicationTypes?.length || !APP_WORKSPACE_KINDS.has(kind)) return true;
+  return applicationTypes.includes(kind as ApplicationType);
+}
+
 export const WORKSPACE_KINDS: CatalogItem<WorkspaceKind>[] = [
   {
     id: 'backend',
@@ -78,6 +136,11 @@ export const WORKSPACE_KINDS: CatalogItem<WorkspaceKind>[] = [
     id: 'mobile',
     label: 'Mobile App',
     description: 'Cross-platform mobile application workspace',
+  },
+  {
+    id: 'desktop',
+    label: 'Desktop App',
+    description: 'Tauri v2 desktop shell with a React + Vite frontend',
   },
 ];
 
@@ -627,7 +690,8 @@ const BACKEND_FW_IDS = new Set<Framework>([
   'hyper',
 ]);
 
-const WEB_FW_IDS = new Set<Framework>(['nextjs', 'react-vite', 'nuxtjs', 'tauri']);
+const WEB_FW_IDS = new Set<Framework>(['nextjs', 'react-vite', 'nuxtjs']);
+const DESKTOP_FW_IDS = new Set<Framework>(['tauri']);
 const MOBILE_FW_IDS = new Set<Framework>(['react-native', 'lynx']);
 const CLI_FW_IDS = new Set<Framework>(['ink']);
 const LIBRARY_FW_IDS = new Set<Framework>([
@@ -660,6 +724,8 @@ export function getFrameworksForWorkspace(
     filtered = compatible.filter((fw) => BACKEND_FW_IDS.has(fw.id));
   } else if (kind === 'web') {
     filtered = compatible.filter((fw) => WEB_FW_IDS.has(fw.id));
+  } else if (kind === 'desktop') {
+    filtered = compatible.filter((fw) => DESKTOP_FW_IDS.has(fw.id));
   } else if (kind === 'mobile') {
     filtered = compatible.filter((fw) => MOBILE_FW_IDS.has(fw.id));
   } else if (kind === 'cli') {

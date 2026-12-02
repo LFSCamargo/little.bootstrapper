@@ -85,12 +85,18 @@ export async function scaffoldNativeModule(
     const content =
       name === 'health'
         ? `use shared_contracts::HealthResponse;\nuse std::sync::OnceLock;\nuse std::time::Instant;\n\nstatic STARTED: OnceLock<Instant> = OnceLock::new();\n\npub fn health_payload() -> HealthResponse {\n    HealthResponse {\n        status: "ok".into(),\n        service: "${serviceName}".into(),\n        version: "0.1.0".into(),\n        timestamp: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),\n        uptime_seconds: STARTED.get_or_init(Instant::now).elapsed().as_secs_f64(),\n    }\n}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n    #[test]\n    fn health_payload_matches_contract() {\n        let payload = health_payload();\n        assert_eq!(payload.status, "ok");\n        assert_eq!(payload.service, "${serviceName}");\n    }\n}\n`
-        : `pub fn execute() -> &'static str { "${name}" }\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn executes_generated_module() { assert_eq!(super::execute(), "${name}"); }\n}\n`;
+        : `pub fn execute() -> &'static str {\n    "${name}"\n}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn executes_generated_module() {\n        assert_eq!(super::execute(), "${name}");\n    }\n}\n`;
     await fs.writeFile(path.join(moduleDir, file), content);
     const mod = path.join(moduleDir, 'mod.rs');
     const old = await fs.readFile(mod, 'utf8').catch(() => '');
     const declaration = `pub mod ${identifier};`;
-    if (!old.includes(declaration)) await fs.writeFile(mod, old + '\n' + declaration + '\n');
+    if (!old.includes(declaration)) {
+      // Keep declarations sorted so the file stays rustfmt-clean (reorder_modules = true).
+      const lines = [...old.split('\n').filter((line) => line.trim()), declaration];
+      const mods = lines.filter((line) => /^pub mod [a-z0-9_]+;$/.test(line)).sort();
+      const rest = lines.filter((line) => !/^pub mod [a-z0-9_]+;$/.test(line));
+      await fs.writeFile(mod, `${[...rest, ...mods].join('\n')}\n`);
+    }
     const main = path.join(dir, 'src', bucket === 'apps' ? 'main.rs' : 'lib.rs');
     const original = await fs.readFile(main, 'utf8');
     if (!original.includes(`mod ${folder};`))

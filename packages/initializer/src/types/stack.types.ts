@@ -1,8 +1,20 @@
+import type { FileNamingConvention } from './architecture.types.js';
+
 export type PackageManager = 'yarn' | 'npm' | 'pnpm' | 'bun';
 
 export type RootLinter = 'eslint' | 'biome' | 'oxlint' | 'none';
 
-export type WorkspaceKind = 'backend' | 'web' | 'contracts' | 'library' | 'cli' | 'mobile';
+export type WorkspaceKind =
+  | 'backend'
+  | 'web'
+  | 'contracts'
+  | 'library'
+  | 'cli'
+  | 'mobile'
+  | 'desktop';
+
+/** Kinds of applications the user plans to build; narrows frameworks and workspaces. */
+export type ApplicationType = 'cli' | 'mobile' | 'web' | 'desktop' | 'backend';
 
 export type Language = 'typescript' | 'golang' | 'rust' | 'solidity';
 
@@ -123,6 +135,8 @@ export interface WorkspaceEntry {
   language: Language;
   framework: Framework;
   kind?: WorkspaceKind;
+  /** Per-workspace file naming; falls back to the language default (see resolveFileNaming). */
+  fileNaming?: FileNamingConvention;
 }
 
 export interface ProjectInfo {

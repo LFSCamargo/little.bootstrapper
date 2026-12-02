@@ -1,8 +1,12 @@
 import path from 'node:path';
-import type { BootstrapConfig } from '../types/index.js';
+import type { ApplicationType, BootstrapConfig } from '../types/index.js';
 import {
   ADDITIONAL_TOOLS,
   AI_AGENTS,
+  APPLICATION_TYPES,
+  describeNodeLookup,
+  lookupNodeVersion,
+  normalizeNodeVersionInput,
   DEFAULT_VERIFIED_MCPS,
   defaultWorkspaces,
   LANGUAGES,
@@ -19,6 +23,7 @@ import {
   formatZodError,
 } from '../modules/validation/index.js';
 import { BENDER_MASCOT_ASCII } from '../assets/ascii/index.js';
+import { withResolvedFileNaming } from '../modules/architecture/index.js';
 import { getFlagValue, hasFlag, type ParsedArgs } from './args.js';
 
 export async function runInitCommand(
@@ -35,7 +40,37 @@ export async function runInitCommand(
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
+  const appTypesRaw = getFlagValue(rawArgs, '--app-types');
+  const rawAppTypes = appTypesRaw
+    ? appTypesRaw
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : undefined;
+  const appTypeIds = rawAppTypes?.filter((id): id is ApplicationType =>
+    APPLICATION_TYPES.some((type) => type.id === id),
+  );
   const rawPm = getFlagValue(rawArgs, '--pm') ?? 'yarn';
+  const nodeFlag = getFlagValue(rawArgs, '--node');
+  let nodeVersion: string | undefined;
+  if (nodeFlag) {
+    const lookup = await lookupNodeVersion(nodeFlag);
+    const normalized = normalizeNodeVersionInput(nodeFlag);
+    if (lookup.status === 'found') {
+      nodeVersion = lookup.version;
+      if (!lookup.lts) console.warn(describeNodeLookup(lookup));
+    } else if (lookup.status === 'unverified' && normalized?.split('.').length === 3) {
+      console.warn(`${describeNodeLookup(lookup)} Using v${normalized} as given.`);
+      nodeVersion = normalized;
+    } else {
+      console.error(
+        lookup.status === 'unverified'
+          ? `${describeNodeLookup(lookup)} Pass an exact version (e.g. 24.1.0) to use it offline.`
+          : describeNodeLookup(lookup),
+      );
+      return { handled: true, exitCode: 1 };
+    }
+  }
   const rawLinter = getFlagValue(rawArgs, '--linter') ?? 'eslint';
   const rawFrameworks = (
     getFlagValue(rawArgs, '--frameworks') ??
@@ -43,6 +78,7 @@ export async function runInitCommand(
       rawLanguages.flatMap((id) =>
         LANGUAGES.filter((language) => language.id === id).map((language) => language.id),
       ),
+      appTypeIds,
     ).join(',')
   )
     .split(',')
@@ -78,9 +114,14 @@ export async function runInitCommand(
     author: getFlagValue(rawArgs, '--author') ?? 'fry',
     codeowners: !hasFlag(rawArgs, '--no-codeowners'),
     monorepo: !hasFlag(rawArgs, '--no-monorepo'),
+    ...(rawAppTypes ? { applicationTypes: rawAppTypes } : {}),
     languages: rawLanguages,
     packageManager: rawPm,
+    ...(nodeVersion ? { nodeVersion } : {}),
     linter: rawLinter,
+    ...(getFlagValue(rawArgs, '--file-naming')
+      ? { fileNaming: getFlagValue(rawArgs, '--file-naming') }
+      : {}),
     prettier: true,
     frameworks: rawFrameworks,
     mcps: rawMcps,
@@ -107,8 +148,10 @@ export async function runInitCommand(
       codeowners: args.codeowners,
     },
     stack: {
+      ...(args.applicationTypes ? { applicationTypes: args.applicationTypes } : {}),
       languages: args.languages,
       packageManager: args.packageManager,
+      ...(args.nodeVersion ? { nodeVersion: args.nodeVersion } : {}),
       monorepo: args.monorepo,
       useMakefiles: false,
       linter: args.linter ?? 'eslint',
@@ -120,11 +163,22 @@ export async function runInitCommand(
       domains: args.domains ?? ['general'],
       ...(args.rules ? { rules: args.rules } : {}),
     },
-    workspace: defaultWorkspaces(args.languages, args.frameworks, args.packageManager),
+    workspace: (() => {
+      const planned = defaultWorkspaces(
+        args.languages,
+        args.frameworks,
+        args.packageManager,
+        args.applicationTypes,
+      );
+      return {
+        apps: withResolvedFileNaming(planned.apps, args.fileNaming),
+        packages: withResolvedFileNaming(planned.packages, args.fileNaming),
+      };
+    })(),
     architecture: {
       pattern: 'modular',
       folderOrganization: 'module-based',
-      fileNaming: 'kebab-case',
+      fileNaming: args.fileNaming ?? 'kebab-case',
       testOrganization: 'dedicated-tests',
       strictBoundaries: true,
       pathAliases: true,

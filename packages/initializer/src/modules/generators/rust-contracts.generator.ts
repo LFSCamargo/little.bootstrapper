@@ -49,19 +49,35 @@ pub struct HealthResponse {
 
 fn nonempty<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
     let value = String::deserialize(deserializer)?;
-    if value.is_empty() { Err(serde::de::Error::custom("must not be empty")) } else { Ok(value) }
+    if value.is_empty() {
+        Err(serde::de::Error::custom("must not be empty"))
+    } else {
+        Ok(value)
+    }
 }
 fn status<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
     let value = String::deserialize(deserializer)?;
-    if value == "ok" || value == "degraded" { Ok(value) } else { Err(serde::de::Error::custom("invalid health status")) }
+    if value == "ok" || value == "degraded" {
+        Ok(value)
+    } else {
+        Err(serde::de::Error::custom("invalid health status"))
+    }
 }
 fn timestamp<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
     let value = String::deserialize(deserializer)?;
-    if value.ends_with('Z') && chrono::DateTime::parse_from_rfc3339(&value).is_ok() { Ok(value) } else { Err(serde::de::Error::custom("expected UTC RFC3339 timestamp")) }
+    if value.ends_with('Z') && chrono::DateTime::parse_from_rfc3339(&value).is_ok() {
+        Ok(value)
+    } else {
+        Err(serde::de::Error::custom("expected UTC RFC3339 timestamp"))
+    }
 }
 fn uptime<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<f64, D::Error> {
     let value = f64::deserialize(deserializer)?;
-    if value.is_finite() && value >= 0.0 { Ok(value) } else { Err(serde::de::Error::custom("expected nonnegative uptime")) }
+    if value.is_finite() && value >= 0.0 {
+        Ok(value)
+    } else {
+        Err(serde::de::Error::custom("expected nonnegative uptime"))
+    }
 }
 
 #[cfg(test)]
@@ -75,10 +91,19 @@ mod tests {
         assert_eq!(serde_json::to_value(payload).unwrap()["uptimeSeconds"], 1.0);
         assert!(serde_json::from_str::<HealthResponse>(r#"{"status":"ok"}"#).is_err());
         assert_eq!(HEALTH_ENDPOINT_PATH, "/health");
-        for (field, invalid) in [("status", serde_json::json!("garbage")), ("service", serde_json::json!("")), ("version", serde_json::json!("")), ("timestamp", serde_json::json!("invalid")), ("uptimeSeconds", serde_json::json!(-1))] {
+        for (field, invalid) in [
+            ("status", serde_json::json!("garbage")),
+            ("service", serde_json::json!("")),
+            ("version", serde_json::json!("")),
+            ("timestamp", serde_json::json!("invalid")),
+            ("uptimeSeconds", serde_json::json!(-1)),
+        ] {
             let mut data: serde_json::Value = serde_json::from_str(json).unwrap();
             data[field] = invalid;
-            assert!(serde_json::from_value::<HealthResponse>(data).is_err(), "accepted invalid {field}");
+            assert!(
+                serde_json::from_value::<HealthResponse>(data).is_err(),
+                "accepted invalid {field}"
+            );
         }
     }
 }

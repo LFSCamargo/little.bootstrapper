@@ -129,11 +129,11 @@ use std::sync::OnceLock;
 use std::time::Instant;
 
 static STARTED: OnceLock<Instant> = OnceLock::new();
-
 ${
   contracts
     ? ''
-    : `#[derive(Serialize)]
+    : `
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct HealthResponse {
     status: String,
@@ -141,17 +141,25 @@ struct HealthResponse {
     version: String,
     timestamp: String,
     uptime_seconds: f64,
-}`
 }
-
+`
+}
 fn health_payload() -> HealthResponse {
-    HealthResponse { status: "ok".into(), service: "${service}".into(), version: "0.1.0".into(), timestamp: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true), uptime_seconds: STARTED.get_or_init(Instant::now).elapsed().as_secs_f64() }
+    HealthResponse {
+        status: "ok".into(),
+        service: "${service}".into(),
+        version: "0.1.0".into(),
+        timestamp: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+        uptime_seconds: STARTED.get_or_init(Instant::now).elapsed().as_secs_f64(),
+    }
 }
 `;
   const axum = `${health}
 use axum::{routing::get, Json, Router};
 
-async fn health() -> Json<HealthResponse> { Json(health_payload()) }
+async fn health() -> Json<HealthResponse> {
+    Json(health_payload())
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -159,7 +167,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let port = std::env::var("PORT").unwrap_or_else(|_| "4000".into());
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}")).await?;
     let app = Router::new().route("/health", get(health));
-    axum::serve(listener, app).with_graceful_shutdown(async { let _ = tokio::signal::ctrl_c().await; }).await?;
+    axum::serve(listener, app)
+        .with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+        })
+        .await?;
     Ok(())
 }
 
@@ -178,8 +190,8 @@ mod tests {
   const hyper = `${health}
 use bytes::Bytes;
 use http_body_util::Full;
-use hyper::{body::Incoming, Method, Request, Response, StatusCode};
 use hyper::service::service_fn;
+use hyper::{body::Incoming, Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use std::convert::Infallible;
 
@@ -187,7 +199,10 @@ async fn route(req: Request<Incoming>) -> Result<Response<Full<Bytes>>, Infallib
     if req.method() == Method::GET && req.uri().path() == "/health" {
         let body = serde_json::to_vec(&health_payload()).expect("health payload is serializable");
         let mut response = Response::new(Full::new(Bytes::from(body)));
-        response.headers_mut().insert("content-type", hyper::header::HeaderValue::from_static("application/json"));
+        response.headers_mut().insert(
+            "content-type",
+            hyper::header::HeaderValue::from_static("application/json"),
+        );
         Ok(response)
     } else {
         let mut response = Response::new(Full::new(Bytes::from_static(b"Not found")));
@@ -204,7 +219,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     loop {
         let (stream, _) = listener.accept().await?;
         tokio::spawn(async move {
-            if let Err(error) = hyper::server::conn::http1::Builder::new().serve_connection(TokioIo::new(stream), service_fn(route)).await { eprintln!("connection error: {error}"); }
+            if let Err(error) = hyper::server::conn::http1::Builder::new()
+                .serve_connection(TokioIo::new(stream), service_fn(route))
+                .await
+            {
+                eprintln!("connection error: {error}");
+            }
         });
     }
 }

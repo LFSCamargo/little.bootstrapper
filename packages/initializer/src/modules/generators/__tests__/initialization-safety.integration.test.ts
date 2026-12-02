@@ -49,7 +49,7 @@ describe('initialization audit regressions', () => {
         expect(await fs.readdir(dir)).toEqual([]);
       }),
   );
-  it.each(['tauri', 'react-native', 'lynx'] as const)(
+  it.each(['react-native', 'lynx'] as const)(
     'rejects unsupported %s app generation before writing',
     async (framework) =>
       temporary(async (dir) => {

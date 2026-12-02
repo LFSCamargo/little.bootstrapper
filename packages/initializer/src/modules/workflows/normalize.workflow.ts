@@ -82,7 +82,7 @@ export async function detectCurrentSetup(targetDir: string): Promise<DetectedSet
   const frameworks = new Set<Framework>();
   const workspace: BootstrapConfig['workspace'] = { apps: [], packages: [] };
   const appTechnologies: [Framework, WorkspaceKind, string][] = [
-    ['tauri', 'web', '@tauri-apps/api'],
+    ['tauri', 'desktop', '@tauri-apps/api'],
     ['nextjs', 'web', 'next'],
     ['nuxtjs', 'web', 'nuxt'],
     ['react-native', 'mobile', 'react-native'],

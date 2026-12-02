@@ -21,6 +21,7 @@ import {
 import type {
   AIAgent,
   AdditionalTool,
+  ApplicationType,
   ArchitectureConfig,
   ArchitecturePattern,
   BootstrapConfig,
@@ -39,6 +40,15 @@ import type {
 import {
   ADDITIONAL_TOOLS,
   AI_AGENTS,
+  APPLICATION_TYPES,
+  DEFAULT_NODE_VERSION,
+  NODE_VERSION_OPTIONS,
+  describeNodeLookup,
+  lookupNodeVersion,
+  normalizeNodeVersionInput,
+  shouldShipNvmrc,
+  type NodeDistFetcher,
+  DEFAULT_APPLICATION_TYPES,
   DEFAULT_VERIFIED_MCPS,
   LANGUAGES,
   PACKAGE_MANAGERS,
@@ -46,8 +56,10 @@ import {
   ROOT_LINTERS,
   VERIFIED_MCPS,
   WORKSPACE_KINDS,
+  filterFrameworksByApplicationTypes,
   getCompatibleFrameworks,
   getFrameworksForWorkspace,
+  isWorkspaceKindAllowed,
   recommendMcpsForProject,
   reconcileWorkspaces,
   defaultWorkspaces,
@@ -55,7 +67,10 @@ import {
   resolveRulesForProject,
 } from '../../modules/catalog/index.js';
 import {
-  FILE_NAMING_CONVENTIONS,
+  describeWorkspaceFileNaming,
+  getFileNamingOptions,
+  resolveFileNaming,
+  withResolvedFileNaming,
   TEST_FILE_ORGANIZATIONS,
   generateFolderStructurePreview,
   getCompatibleArchitecturePatterns,
@@ -73,17 +88,22 @@ import {
 
 export interface InitWizardScreenProps {
   cwd: string;
+  /** Override the nodejs.org release index lookup (tests / offline use). */
+  nodeVersionFetcher?: NodeDistFetcher;
   onBackToMenu: () => void;
   onCompleted: () => void;
 }
 
 type InitStep =
+  | 'app-types'
   | 'repo-name'
   | 'description'
   | 'author'
   | 'codeowners'
   | 'languages'
   | 'package-manager'
+  | 'node-version'
+  | 'node-version-custom'
   | 'root-linter'
   | 'frameworks'
   | 'domains'
@@ -106,6 +126,7 @@ type InitStep =
   | 'arch-pattern'
   | 'folder-org'
   | 'file-naming'
+  | 'file-naming-ws'
   | 'test-org'
   | 'coverage-enabled'
   | 'coverage-threshold'
@@ -114,47 +135,52 @@ type InitStep =
   | 'generating'
   | 'done';
 
-const TOTAL_STEPS = 21;
+const TOTAL_STEPS = 23;
 
 const STEP_INDEX: Record<InitStep, number> = {
-  'repo-name': 1,
-  description: 2,
-  author: 3,
-  codeowners: 4,
-  languages: 5,
-  'package-manager': 6,
-  'root-linter': 7,
-  frameworks: 8,
-  domains: 9,
-  tools: 10,
-  agents: 11,
-  mcps: 12,
-  'apps-packages': 13,
-  'add-app-name': 13,
-  'add-app-kind': 13,
-  'add-app-lang': 13,
-  'add-app-fw': 13,
-  'add-pkg-name': 13,
-  'add-pkg-kind': 13,
-  'add-pkg-lang': 13,
-  'add-pkg-fw': 13,
-  'edit-ws-select': 13,
-  'edit-ws-lang': 13,
-  'edit-ws-fw': 13,
-  'remove-ws-select': 13,
-  'arch-pattern': 14,
-  'folder-org': 15,
-  'file-naming': 16,
-  'test-org': 17,
-  'coverage-enabled': 18,
-  'coverage-threshold': 19,
-  'arch-options': 20,
-  preview: 21,
-  generating: 21,
-  done: 21,
+  'app-types': 1,
+  'repo-name': 2,
+  description: 3,
+  author: 4,
+  codeowners: 5,
+  languages: 6,
+  'package-manager': 7,
+  'node-version': 8,
+  'node-version-custom': 8,
+  'root-linter': 9,
+  frameworks: 10,
+  domains: 11,
+  tools: 12,
+  agents: 13,
+  mcps: 14,
+  'apps-packages': 15,
+  'add-app-name': 15,
+  'add-app-kind': 15,
+  'add-app-lang': 15,
+  'add-app-fw': 15,
+  'add-pkg-name': 15,
+  'add-pkg-kind': 15,
+  'add-pkg-lang': 15,
+  'add-pkg-fw': 15,
+  'edit-ws-select': 15,
+  'edit-ws-lang': 15,
+  'edit-ws-fw': 15,
+  'remove-ws-select': 15,
+  'arch-pattern': 16,
+  'folder-org': 17,
+  'file-naming': 18,
+  'file-naming-ws': 18,
+  'test-org': 19,
+  'coverage-enabled': 20,
+  'coverage-threshold': 21,
+  'arch-options': 22,
+  preview: 23,
+  generating: 23,
+  done: 23,
 };
 
 const MULTISELECT_STEPS = new Set<InitStep>([
+  'app-types',
   'languages',
   'frameworks',
   'domains',
@@ -164,8 +190,11 @@ const MULTISELECT_STEPS = new Set<InitStep>([
   'arch-options',
 ]);
 
+const APP_KINDS: readonly WorkspaceKind[] = ['backend', 'web', 'desktop', 'cli', 'mobile'];
+
 const TEXT_STEPS = new Set<InitStep>([
   'repo-name',
+  'node-version-custom',
   'description',
   'author',
   'add-app-name',
@@ -175,11 +204,13 @@ const TEXT_STEPS = new Set<InitStep>([
 
 export const InitWizardScreen: React.FC<InitWizardScreenProps> = ({
   cwd,
+  nodeVersionFetcher,
   onBackToMenu,
   onCompleted,
 }) => {
   const { exit } = useApp();
-  const [step, setStep] = useState<InitStep>('repo-name');
+  const [step, setStep] = useState<InitStep>('app-types');
+  const [appTypes, setAppTypes] = useState<ApplicationType[]>(DEFAULT_APPLICATION_TYPES);
   const [history, setHistory] = useState<InitStep[]>([]);
   const [repoName, setRepoName] = useState('planet-express-app');
   const [description, setDescription] = useState('Universal AI-ready NX monorepo');
@@ -188,9 +219,16 @@ export const InitWizardScreen: React.FC<InitWizardScreenProps> = ({
   const [languages, setLanguages] = useState<Language[]>(['typescript']);
   const [packageManager, setPackageManager] = useState<PackageManager>('yarn');
   const [rootLinter, setRootLinter] = useState<RootLinter>('eslint');
+  const [nodeVersion, setNodeVersion] = useState(DEFAULT_NODE_VERSION);
+  const [nodeInput, setNodeInput] = useState('');
+  const [nodeChecking, setNodeChecking] = useState(false);
+  const [nodeNotice, setNodeNotice] = useState<string | null>(null);
+  const [pendingUnverified, setPendingUnverified] = useState<string | null>(null);
   const monorepo = true;
   const useMakefiles = false;
-  const [frameworks, setFrameworks] = useState<Framework[]>(recommendedFrameworks(['typescript']));
+  const [frameworks, setFrameworks] = useState<Framework[]>(
+    recommendedFrameworks(['typescript'], DEFAULT_APPLICATION_TYPES),
+  );
   const [tools, setTools] = useState<AdditionalTool[]>(
     ADDITIONAL_TOOLS.map((t) => t.id).filter((id) => id !== 'financial-audit'),
   );
@@ -198,15 +236,19 @@ export const InitWizardScreen: React.FC<InitWizardScreenProps> = ({
   const [agents, setAgents] = useState<AIAgent[]>(AI_AGENTS.map((a) => a.id));
   const [mcps, setMcps] = useState<McpServerId[]>(DEFAULT_VERIFIED_MCPS);
   const [apps, setApps] = useState<WorkspaceEntry[]>(
-    () => defaultWorkspaces(languages, frameworks, packageManager).apps,
+    () => defaultWorkspaces(languages, frameworks, packageManager, appTypes).apps,
   );
   const [packages, setPackages] = useState<WorkspaceEntry[]>(
-    () => defaultWorkspaces(languages, frameworks, packageManager).packages,
+    () => defaultWorkspaces(languages, frameworks, packageManager, appTypes).packages,
   );
   const [draftName, setDraftName] = useState('');
   const [draftKind, setDraftKind] = useState<WorkspaceKind>('backend');
   const [draftLang, setDraftLang] = useState<Language>('typescript');
   const [editingTarget, setEditingTarget] = useState<{
+    bucket: 'app' | 'package';
+    index: number;
+  } | null>(null);
+  const [namingTarget, setNamingTarget] = useState<{
     bucket: 'app' | 'package';
     index: number;
   } | null>(null);
@@ -267,8 +309,10 @@ export const InitWizardScreen: React.FC<InitWizardScreenProps> = ({
       version: '1.0.0',
       project: { name: repoName.replace(/\s+/g, '-'), description, author, codeowners },
       stack: {
+        applicationTypes: appTypes,
         languages,
         packageManager,
+        ...(languages.includes('typescript') && packageManager !== 'bun' ? { nodeVersion } : {}),
         monorepo,
         useMakefiles,
         linter: rootLinter,
@@ -279,7 +323,10 @@ export const InitWizardScreen: React.FC<InitWizardScreenProps> = ({
         mcps,
         domains,
       },
-      workspace: { apps, packages },
+      workspace: {
+        apps: withResolvedFileNaming(apps, arch.fileNaming),
+        packages: withResolvedFileNaming(packages, arch.fileNaming),
+      },
       architecture: arch,
       testing: {
         coverage: {
@@ -289,12 +336,14 @@ export const InitWizardScreen: React.FC<InitWizardScreenProps> = ({
       },
     }),
     [
+      appTypes,
       repoName,
       description,
       author,
       codeowners,
       languages,
       packageManager,
+      nodeVersion,
       rootLinter,
       monorepo,
       useMakefiles,
@@ -313,23 +362,42 @@ export const InitWizardScreen: React.FC<InitWizardScreenProps> = ({
 
   const compatibleFrameworks = useMemo(
     () =>
-      getCompatibleFrameworks(languages, packageManager).filter(
+      filterFrameworksByApplicationTypes(
+        getCompatibleFrameworks(languages, packageManager),
+        appTypes,
+      ).filter(
         (fw) =>
           fw.category !== 'Lint/Format' && fw.id !== 'jest' && !UNSUPPORTED_TEMPLATES.has(fw.id),
       ),
-    [languages, packageManager],
+    [languages, packageManager, appTypes],
   );
   const workspaceFrameworks = (language: Language, kind: WorkspaceKind) =>
     getFrameworksForWorkspace(language, packageManager, kind).filter((fw) =>
       compatibleFrameworks.some((candidate) => candidate.id === fw.id),
     );
-  const availableKinds = WORKSPACE_KINDS.filter((kind) =>
-    languages.some((language) => workspaceFrameworks(language, kind.id).length > 0),
+  const availableKinds = WORKSPACE_KINDS.filter(
+    (kind) =>
+      isWorkspaceKindAllowed(kind.id, appTypes) &&
+      languages.some((language) => workspaceFrameworks(language, kind.id).length > 0),
   );
   const availableLanguages = LANGUAGES.filter(
     (language) =>
       languages.includes(language.id) && workspaceFrameworks(language.id, draftKind).length > 0,
   );
+  const namingTargets = [
+    ...apps.map((entry, index) => ({
+      bucket: 'app' as const,
+      index,
+      entry,
+      path: `apps/${entry.name}`,
+    })),
+    ...packages.map((entry, index) => ({
+      bucket: 'package' as const,
+      index,
+      entry,
+      path: `packages/${entry.name}`,
+    })),
+  ];
   const compatiblePatterns = useMemo(
     () => getCompatibleArchitecturePatterns(languages, frameworks),
     [languages, frameworks],
@@ -340,6 +408,7 @@ export const InitWizardScreen: React.FC<InitWizardScreenProps> = ({
     () => [
       `${configSnapshot.project.name}/`,
       '  bootstrap.config.json',
+      ...(shouldShipNvmrc(configSnapshot) ? [`  .nvmrc (v${nodeVersion})`] : []),
       '  scripts/pipeline.sh (outside delivery pipeline)',
       '  docs/PIPELINE.md (pipeline & workspace docs)',
       `  root tooling: ${rootLinter} (root only) + .prettierrc (default)`,
@@ -349,7 +418,18 @@ export const InitWizardScreen: React.FC<InitWizardScreenProps> = ({
       ...requiredUi.map((u) => `  packages/${u}/`),
       ...apps.map((a) => `  apps/${a.name}/ (${a.language} / ${a.framework})`),
       ...packages.map((p) => `  packages/${p.name}/ (${p.language} / ${p.framework})`),
-      ...generateFolderStructurePreview(arch, languages[0] ?? 'typescript').map((l) => `  ${l}`),
+      ...generateFolderStructurePreview(
+        {
+          ...arch,
+          fileNaming: resolveFileNaming(
+            [...apps, ...packages].find((e) => e.language === (languages[0] ?? 'typescript')) ?? {
+              language: languages[0] ?? 'typescript',
+            },
+            arch.fileNaming,
+          ),
+        },
+        languages[0] ?? 'typescript',
+      ).map((l) => `  ${l}`),
     ],
     [
       configSnapshot.project.name,
@@ -368,9 +448,10 @@ export const InitWizardScreen: React.FC<InitWizardScreenProps> = ({
     () => [
       { field: 'Repository', value: `${configSnapshot.project.name} (@${author})` },
       { field: 'Description', value: description },
+      { field: 'App Types', value: appTypes.join(', ') },
       {
         field: 'Stack',
-        value: `${languages.join(', ')} • ${packageManager} • ${monorepo ? 'NX Monorepo' : 'Single Pkg'}`,
+        value: `${languages.join(', ')} • ${packageManager}${shouldShipNvmrc(configSnapshot) ? ` • Node v${nodeVersion} (.nvmrc)` : ''} • ${monorepo ? 'NX Monorepo' : 'Single Pkg'}`,
       },
       {
         field: 'Root Quality',
@@ -379,7 +460,11 @@ export const InitWizardScreen: React.FC<InitWizardScreenProps> = ({
       { field: 'Domains', value: domains.join(', ') },
       {
         field: 'Architecture',
-        value: `${arch.pattern} / ${arch.folderOrganization} / ${arch.fileNaming}`,
+        value: `${arch.pattern} / ${arch.folderOrganization}`,
+      },
+      {
+        field: 'File Naming',
+        value: describeWorkspaceFileNaming({ apps, packages }, arch.fileNaming),
       },
       {
         field: 'Tests & Options',
@@ -396,12 +481,15 @@ export const InitWizardScreen: React.FC<InitWizardScreenProps> = ({
       configSnapshot.project.name,
       author,
       description,
+      appTypes,
       languages,
       packageManager,
       rootLinter,
       monorepo,
       domains,
       arch,
+      apps,
+      packages,
       coverageEnabled,
       coverageThreshold,
     ],
@@ -512,6 +600,32 @@ export const InitWizardScreen: React.FC<InitWizardScreenProps> = ({
         totalSteps={TOTAL_STEPS}
       />
 
+      {step === 'app-types' && (
+        <Box flexDirection="column">
+          <Text bold>What kind of applications will you build? (narrows the next steps)</Text>
+          <MultiSelect
+            options={APPLICATION_TYPES.map((t) => ({
+              label: t.label,
+              value: t.id,
+              hint: t.description,
+            }))}
+            initialSelected={appTypes}
+            minSelected={1}
+            onBack={goBack}
+            onSubmit={(selected) => {
+              const recommended = recommendedFrameworks(languages, selected);
+              setAppTypes(selected);
+              setFrameworks(recommended);
+              const defaults = defaultWorkspaces(languages, recommended, packageManager, selected);
+              setApps(defaults.apps);
+              setPackages(defaults.packages);
+              if (selected.length === 1 && selected[0] === 'cli') setDomains(['devtools']);
+              goTo('repo-name');
+            }}
+          />
+        </Box>
+      )}
+
       {step === 'repo-name' && (
         <Box flexDirection="column" gap={1}>
           <Box>
@@ -618,6 +732,7 @@ export const InitWizardScreen: React.FC<InitWizardScreenProps> = ({
                   ...previous.filter((id) => compatible.some((fw) => fw.id === id)),
                   ...recommendedFrameworks(
                     selected.filter((language) => !languages.includes(language)),
+                    appTypes,
                   ),
                 ]),
               ]);
@@ -639,14 +754,121 @@ export const InitWizardScreen: React.FC<InitWizardScreenProps> = ({
             }))}
             onChange={(value) => {
               setPackageManager(value as PackageManager);
-              goTo('root-linter');
+              // Bun ships its own runtime, so no .nvmrc / Node.js version is needed.
+              goTo(value === 'bun' ? 'root-linter' : 'node-version');
             }}
           />
         </Box>
       )}
 
+      {step === 'node-version' && (
+        <Box flexDirection="column">
+          <Text bold>Node.js version for .nvmrc (pinned runtime for local dev &amp; CI):</Text>
+          <Select
+            visibleOptionCount={5}
+            defaultValue={
+              NODE_VERSION_OPTIONS.some((o) => o.version === nodeVersion) ? nodeVersion : 'custom'
+            }
+            options={[
+              ...NODE_VERSION_OPTIONS.map((o) => ({
+                label: `v${o.version} — ${o.label}`,
+                value: o.version,
+              })),
+              {
+                label: NODE_VERSION_OPTIONS.some((o) => o.version === nodeVersion)
+                  ? '✏️  Enter a specific version (checked against nodejs.org)'
+                  : `✏️  Specific version: v${nodeVersion} (change)`,
+                value: 'custom',
+              },
+            ]}
+            onChange={(value) => {
+              if (value === 'custom') {
+                setNodeInput(
+                  NODE_VERSION_OPTIONS.some((o) => o.version === nodeVersion) ? '' : nodeVersion,
+                );
+                setPendingUnverified(null);
+                goTo('node-version-custom');
+                return;
+              }
+              setNodeVersion(value);
+              setNodeNotice(null);
+              goTo('root-linter');
+            }}
+          />
+          <Box flexDirection="column" marginTop={1}>
+            <Text dimColor>Why these versions:</Text>
+            {NODE_VERSION_OPTIONS.map((o) => (
+              <Text key={o.version} dimColor>
+                {'  '}v{o.version}: {o.reason}
+              </Text>
+            ))}
+            <Text dimColor>
+              {'  '}Specific version: any release on nodejs.org (24, 24.1 or 24.1.0 — partial
+              versions resolve to the newest matching patch).
+            </Text>
+          </Box>
+        </Box>
+      )}
+
+      {step === 'node-version-custom' && (
+        <Box flexDirection="column" gap={1}>
+          <Box>
+            <Text>Node.js version (e.g. 24.1.0): </Text>
+            <TextInput
+              value={nodeInput}
+              onChange={(v) => {
+                setNodeInput(v);
+                setInputError(null);
+                setPendingUnverified(null);
+              }}
+              onSubmit={() => {
+                if (nodeChecking) return;
+                const normalized = normalizeNodeVersionInput(nodeInput);
+                if (pendingUnverified && normalized === pendingUnverified) {
+                  setNodeVersion(pendingUnverified);
+                  setNodeNotice(`Using unverified Node.js v${pendingUnverified}`);
+                  setPendingUnverified(null);
+                  goTo('root-linter');
+                  return;
+                }
+                setNodeChecking(true);
+                setInputError(null);
+                void lookupNodeVersion(nodeInput, nodeVersionFetcher).then((result) => {
+                  setNodeChecking(false);
+                  if (result.status === 'found') {
+                    setNodeVersion(result.version);
+                    setNodeNotice(describeNodeLookup(result));
+                    goTo('root-linter');
+                  } else if (
+                    result.status === 'unverified' &&
+                    normalized &&
+                    normalized.split('.').length === 3
+                  ) {
+                    setPendingUnverified(normalized);
+                    setInputError(
+                      `${describeNodeLookup(result)} Press Enter again to use v${normalized} anyway.`,
+                    );
+                  } else if (result.status === 'unverified') {
+                    setInputError(
+                      `${describeNodeLookup(result)} Enter an exact version (e.g. 24.1.0) to use it without verification.`,
+                    );
+                  } else {
+                    setInputError(describeNodeLookup(result));
+                  }
+                });
+              }}
+            />
+          </Box>
+          {nodeChecking && (
+            <StatusMessage variant="info">Checking nodejs.org releases…</StatusMessage>
+          )}
+          {inputError && <StatusMessage variant="warning">{inputError}</StatusMessage>}
+        </Box>
+      )}
+
       {step === 'root-linter' && (
         <Box flexDirection="column">
+          {nodeNotice && <StatusMessage variant="success">{nodeNotice}</StatusMessage>}
           <Text bold>Root-Only Linter (Prettier is enabled at root by default):</Text>
           <Select
             defaultValue={rootLinter}
@@ -681,7 +903,7 @@ export const InitWizardScreen: React.FC<InitWizardScreenProps> = ({
             onBack={goBack}
             onSubmit={(selected) => {
               setFrameworks(selected);
-              const defaults = defaultWorkspaces(languages, selected, packageManager);
+              const defaults = defaultWorkspaces(languages, selected, packageManager, appTypes);
               const update = (previous: WorkspaceEntry[], suggested: WorkspaceEntry[]) => {
                 const entries = reconcileWorkspaces(previous, languages, selected, packageManager);
                 for (const entry of suggested) {
@@ -820,7 +1042,7 @@ export const InitWizardScreen: React.FC<InitWizardScreenProps> = ({
               ...(apps.length + packages.length > 0
                 ? [{ label: '🛠️  Select Tech for an Existing App / Package', value: 'edit-ws' }]
                 : []),
-              ...(availableKinds.some((k) => ['backend', 'web', 'cli', 'mobile'].includes(k.id))
+              ...(availableKinds.some((k) => APP_KINDS.includes(k.id))
                 ? [{ label: '➕ Add Application (apps/<name> + tech)', value: 'add-app' }]
                 : []),
               { label: '📦 Add Package (packages/<name> + tech)', value: 'add-pkg' },
@@ -832,7 +1054,7 @@ export const InitWizardScreen: React.FC<InitWizardScreenProps> = ({
             onChange={(value) => {
               setDraftName('');
               if (value === 'add-app') {
-                setDraftKind('backend');
+                setDraftKind(availableKinds.find((k) => APP_KINDS.includes(k.id))?.id ?? 'backend');
                 setDraftLang(languages[0] ?? 'typescript');
                 goTo('add-app-name');
               } else if (value === 'add-pkg') {
@@ -891,7 +1113,7 @@ export const InitWizardScreen: React.FC<InitWizardScreenProps> = ({
           <Select
             defaultValue={draftKind}
             options={availableKinds
-              .filter((k) => ['backend', 'web', 'cli', 'mobile'].includes(k.id))
+              .filter((k) => APP_KINDS.includes(k.id))
               .map((k) => ({ label: `${k.label} — ${k.description}`, value: k.id }))}
             onChange={(value) => {
               setDraftKind(value as WorkspaceKind);
@@ -1219,21 +1441,82 @@ export const InitWizardScreen: React.FC<InitWizardScreenProps> = ({
       )}
 
       {step === 'file-naming' && (
-        <Box flexDirection="column">
-          <Text bold>File Naming Convention:</Text>
-          <Select
-            defaultValue={arch.fileNaming}
-            options={FILE_NAMING_CONVENTIONS.map((f) => ({
-              label: `${f.label} (${f.example})`,
-              value: f.id,
+        <Box flexDirection="column" gap={1}>
+          <SummaryTable
+            title="File Naming Convention: per App / Package"
+            columns={[
+              { key: 'workspace', header: 'Workspace', color: 'cyan' },
+              { key: 'language', header: 'Language', color: 'yellow' },
+              { key: 'naming', header: 'File Naming', color: 'green' },
+            ]}
+            rows={namingTargets.map((t) => ({
+              workspace: t.path,
+              language: t.entry.language,
+              naming: `${resolveFileNaming(t.entry, arch.fileNaming)}${
+                getFileNamingOptions(t.entry.language).length > 1 ? '' : ' (required)'
+              }`,
             }))}
+          />
+          <Select
+            visibleOptionCount={6}
+            options={[
+              { label: '➡️  Continue to Test File Organization', value: 'next' },
+              ...namingTargets
+                .filter((t) => getFileNamingOptions(t.entry.language).length > 1)
+                .map((t) => ({
+                  label: `✏️  Change ${t.path} (${resolveFileNaming(t.entry, arch.fileNaming)})`,
+                  value: `${t.bucket}:${t.index}`,
+                })),
+              { label: '⬅️  Back to Previous Step', value: 'back' },
+            ]}
             onChange={(value) => {
-              setArch((prev) => ({ ...prev, fileNaming: value as FileNamingConvention }));
-              goTo('test-org');
+              if (value === 'next') {
+                goTo('test-org');
+              } else if (value === 'back') {
+                goBack();
+              } else {
+                const [bucket, index] = value.split(':');
+                setNamingTarget({ bucket: bucket as 'app' | 'package', index: Number(index) });
+                goTo('file-naming-ws');
+              }
             }}
           />
         </Box>
       )}
+
+      {step === 'file-naming-ws' &&
+        namingTarget &&
+        (() => {
+          const target = namingTargets.find(
+            (t) => t.bucket === namingTarget.bucket && t.index === namingTarget.index,
+          );
+          if (!target) return null;
+          return (
+            <Box flexDirection="column">
+              <Text bold>
+                File naming for {target.path} ({target.entry.language}):
+              </Text>
+              <Select
+                defaultValue={resolveFileNaming(target.entry, arch.fileNaming)}
+                options={getFileNamingOptions(target.entry.language).map((f) => ({
+                  label: `${f.label} (${f.example})`,
+                  value: f.id,
+                }))}
+                onChange={(value) => {
+                  const update = (prev: WorkspaceEntry[]) =>
+                    prev.map((entry, i) =>
+                      i === target.index
+                        ? { ...entry, fileNaming: value as FileNamingConvention }
+                        : entry,
+                    );
+                  if (target.bucket === 'app') setApps(update);
+                  else setPackages(update);
+                  goBack();
+                }}
+              />
+            </Box>
+          );
+        })()}
 
       {step === 'test-org' && (
         <Box flexDirection="column">

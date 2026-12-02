@@ -11,6 +11,7 @@ import {
   getMarketplaceRuleById,
   resolveRulesForProject,
 } from '../catalog/index.js';
+import { describeWorkspaceFileNaming } from '../architecture/index.js';
 
 export const UNIVERSAL_RULE_NAMES = MARKETPLACE_RULES.map((r) => r.id);
 
@@ -25,7 +26,8 @@ function renderRuleMarkdown(ruleId: MarketplaceRuleId, config?: BootstrapConfig)
   if (ruleId === 'project-architecture' && config) {
     return `${header}- Architecture Pattern: \`${config.architecture.pattern}\`
 - Folder Organization: \`${config.architecture.folderOrganization}\`
-- File Naming Convention: \`${config.architecture.fileNaming}\`
+- File Naming Convention (per workspace): \`${describeWorkspaceFileNaming(config.workspace, config.architecture.fileNaming)}\`
+- File naming defaults by language: TypeScript \`kebab-case\`, Rust & Go \`snake_case\` (required for module identifiers), Solidity \`PascalCase\`.
 - Test File Organization: \`${config.architecture.testOrganization}\`
 - Strict Boundaries: \`${config.architecture.strictBoundaries}\`
 - Path Aliases: \`${config.architecture.pathAliases}\`

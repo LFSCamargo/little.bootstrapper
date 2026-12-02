@@ -48,7 +48,8 @@ export const AUDITED_VERSIONS: Record<string, AuditedPackageVersion> = {
   next: audited('next', '15.5.29'),
   vite: audited('vite', '6.2.5'),
   nuxt: audited('nuxt', '3.16.2'),
-  '@tauri-apps/api': audited('@tauri-apps/api', '2.5.0'),
+  '@tauri-apps/api': audited('@tauri-apps/api', '2.12.5'),
+  '@tauri-apps/cli': audited('@tauri-apps/cli', '2.12.6'),
   'react-native': audited('react-native', '0.79.1'),
 
   // REST APIs

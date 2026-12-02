@@ -66,8 +66,9 @@ export default function DocsPage() {
               <div className="space-y-3 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
                 <p>
                   <code>little-bootstrapper init [--linter eslint|biome|oxlint|none]</code> — CORE
-                  Initialize Setup wizard with per-app/package tech selection, root-only linter +
-                  Prettier default, and initialized starter product.
+                  Initialize Setup wizard that starts with application types (CLI, Mobile, Web,
+                  Desktop/Tauri, Backend) to narrow the stack, then per-app/package tech selection,
+                  root-only linter + Prettier default, and initialized starter product.
                 </p>
                 <p>
                   <code>

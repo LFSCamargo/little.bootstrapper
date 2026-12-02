@@ -33,7 +33,7 @@
   - `packages/ui-web` — Shared Web UI components with ShadCN + Aceternity UI (created when Web frameworks are selected)
   - `packages/ui-mobile` — Reserved for future mobile templates; current initialization rejects React Native and Lynx
 - **All Core CLI Workflows**:
-  - `init` — Interactive React Ink wizard (and `--yes` CI mode) with **searchable multi-select** for Frameworks, Project Domains (e.g. `financial`, `web3`), Verified Safe MCPs, Apps & Packages Editor, UI Package Separation, Architecture Selector, and Live Folder Preview.
+  - `init` — Interactive React Ink wizard (and `--yes` CI mode) that starts by asking which **application types** you need (CLI, Mobile, Web, Desktop, Backend; `--app-types` in CI mode) and narrows the framework list and workspace kinds to match. TypeScript projects that don't use Bun get a pinned **`.nvmrc`**: pick one of three recommended LTS versions (each with the reason it's recommended) or enter any specific version, which is checked against nodejs.org (`24` resolves to the newest 24.x; `--node <version>` in CI mode). Generated CI reads it via `node-version-file`. File naming is chosen **per app / package** (TypeScript defaults to `kebab-case` and may use camelCase, PascalCase, or snake_case; Rust and Go are always `snake_case`; `--file-naming` sets the TypeScript default in CI mode). Rust crates (including Tauri's `src-tauri`) get a root stable-channel `rustfmt.toml` + `rust-toolchain.toml` with Nx `fmt` / `fmt-check` targets wired into `format:check`, the pipeline, and CI. It then offers **searchable multi-select** for Frameworks, Project Domains (e.g. `financial`, `web3`), Verified Safe MCPs, Apps & Packages Editor, UI Package Separation, Architecture Selector, and Live Folder Preview.
   - `rules` — **Rules Marketplace** (`28` context-selective rules in `templates/rules/` + `12` skills in `templates/skills/`) covering frameworks (`nx-monorepo`, `ink`, `nextjs`, `shadcn-aceternity`, `playwright`, `mobile`, `rest-api`, `orm-database`, `nuxt-vue`, `tauri`, `smart-contracts`), languages (`typescript`, `go`, `rust`, `solidity`), and domains (`financial-rules`, `ai-docs-discipline`).
   - `mcps` — **Verified Safe MCP Marketplace** (`26` audited MCPs including `nx`, `nextjs-devtools`, `shadcn`, `playwright`, `tailwind`, `magic-ui`, `eslint`, `drizzle`, `mongodb`, `postgres`, `stripe`, `tauri`, `nuxt`, `context7`, `ai-memory`) with `--recommend` stack matching, `/` live search, and `mcp.json` + `.env.example` generation.
   - `normalize` — Detects existing tools/agents/rules/MCPs/UI packages in any repo, lets you pick the normalizing AI agent, and syncs missing tools, skills, MCPs & security configs (`.opengrep.yml`, `.gitleaks.toml`).
@@ -64,13 +64,13 @@ Headless and interactive initialization derive workspace defaults from the selec
 
 To inspect an existing repository, run `little-bootstrapper normalize --check --dir ../orbit`. Use `--apply` to install missing agent instructions, rules, and skills. Existing instruction files keep their contents. Detection checks the root and immediate workspaces under `apps/` and `packages/`, including Tauri's `src-tauri/Cargo.toml`.
 
-Run native compiler and live HTTP regressions with `NATIVE_TOOLCHAIN_TESTS=1 yarn workspace @little-bootstrapper/initializer exec vitest run tests/e2e/native-backends.e2e.test.ts` (requires Go, Rust, registry access, and permission to bind localhost).
+Run native compiler and live HTTP regressions with `NATIVE_TOOLCHAIN_TESTS=1 yarn workspace @lfscamargo/little.bootstrapper exec vitest run tests/e2e/native-backends.e2e.test.ts` (requires Go, Rust, registry access, and permission to bind localhost).
 
-Initialization requires an empty destination and monorepo mode. Existing projects are never silently overwritten. Jest, React Native, Lynx, Tauri, and Rust smart-contract SDKs (Anchor, Soroban, Near, Stylus) are currently rejected because complete templates are not implemented. Rust health DTO contracts are distinct from on-chain smart contracts.
+Initialization requires an empty destination and monorepo mode. Existing projects are never silently overwritten. Jest, React Native, Lynx, and Rust smart-contract SDKs (Anchor, Soroban, Near, Stylus) are currently rejected because complete templates are not implemented. Rust health DTO contracts are distinct from on-chain smart contracts.
 
 Next.js, React/Vite, and Nuxt include runnable entries and a same-origin `/health` proxy; set `API_URL` to change the backend address. Generated tests inherit the configured coverage threshold. Generated CI runs `node scripts/validate.mjs` locally rather than downloading an unpinned CLI. `generate <name> --workspace apps/api` places modules and executable tests inside that workspace, preserves existing exports, and refuses to overwrite a module.
 
-Regression checks cover all six architecture patterns, four naming conventions, and three test layouts. Run dependency-install checks with `PACKAGE_MANAGER_TESTS=1 yarn workspace @little-bootstrapper/initializer exec vitest run tests/e2e/package-managers.e2e.test.ts`; these require Yarn, npm, pnpm, Bun, and registry access. Native toolchain checks exercise six backend frameworks across all six architectures. Passing template generation alone does not establish runtime support.
+Regression checks cover all six architecture patterns, four naming conventions, and three test layouts. Run dependency-install checks with `PACKAGE_MANAGER_TESTS=1 yarn workspace @lfscamargo/little.bootstrapper exec vitest run tests/e2e/package-managers.e2e.test.ts`; these require Yarn, npm, pnpm, Bun, and registry access. Native toolchain checks exercise six backend frameworks across all six architectures. Passing template generation alone does not establish runtime support.
 
 ## 🏁 Quick Start
 
@@ -134,7 +134,7 @@ little.bootstrapper/
 └── nx.json                         # NX monorepo configuration
 ```
 
-Mobile and desktop application templates are not yet implemented; initialization rejects those selections before writing files.
+Desktop apps use **Tauri v2**: `apps/desktop` gets a React + Vite frontend plus a standalone `src-tauri/` Rust shell (least-privilege `core:default` capability, typed `app_info` command, Nx `desktop-dev` / `desktop-build` / `cargo-test` targets). The `build` and `test` targets stay frontend-only, so CI does not need Rust. Mobile application templates (React Native, Lynx) are not yet implemented; initialization rejects those frameworks before writing files.
 
 ---
 

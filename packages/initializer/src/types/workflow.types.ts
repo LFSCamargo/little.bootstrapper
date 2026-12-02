@@ -1,6 +1,7 @@
 import type {
   AIAgent,
   AdditionalTool,
+  ApplicationType,
   Framework,
   Language,
   MarketplaceRuleId,
@@ -15,8 +16,11 @@ import type { ArchitectureConfig, TestingConfig } from './architecture.types.js'
 import type { McpServerId } from './mcp.types.js';
 
 export interface StackConfig {
+  applicationTypes?: ApplicationType[];
   languages: Language[];
   packageManager: PackageManager;
+  /** Exact Node.js version for .nvmrc (TypeScript projects not using Bun). */
+  nodeVersion?: string;
   monorepo: boolean;
   useMakefiles: boolean;
   linter?: RootLinter;

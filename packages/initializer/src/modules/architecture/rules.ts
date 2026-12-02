@@ -91,6 +91,71 @@ export const FILE_NAMING_CONVENTIONS: {
   { id: 'snake_case', label: 'Snake_case', example: 'planet_delivery.service.ts' },
 ];
 
+/**
+ * File naming conventions each language supports, default first.
+ * Rust and Go module files must be valid snake_case identifiers; Solidity follows the
+ * contract-name convention; TypeScript allows every convention and defaults to kebab-case.
+ */
+export const LANGUAGE_FILE_NAMING: Record<Language, readonly FileNamingConvention[]> = {
+  typescript: ['kebab-case', 'camelCase', 'PascalCase', 'snake_case'],
+  rust: ['snake_case'],
+  golang: ['snake_case'],
+  solidity: ['PascalCase', 'snake_case', 'kebab-case'],
+};
+
+export function getFileNamingOptions(language: Language) {
+  return LANGUAGE_FILE_NAMING[language].map((id) => {
+    const option = FILE_NAMING_CONVENTIONS.find((f) => f.id === id)!;
+    const ext = getLanguageExtension(language);
+    const base = formatFileName(['planet', 'delivery'], id);
+    return {
+      ...option,
+      label: option.label.replace(' (default)', ''),
+      example: language === 'typescript' ? `${base}.service.ts` : `${base}.${ext}`,
+    };
+  });
+}
+
+export function isFileNamingAllowed(language: Language, naming: FileNamingConvention): boolean {
+  return LANGUAGE_FILE_NAMING[language].includes(naming);
+}
+
+/**
+ * Effective naming for a workspace: explicit per-workspace choice, else the global
+ * architecture.fileNaming when the language supports it, else the language default.
+ */
+export function resolveFileNaming(
+  entry: { language: Language; fileNaming?: FileNamingConvention },
+  fallback?: FileNamingConvention,
+): FileNamingConvention {
+  if (entry.fileNaming && isFileNamingAllowed(entry.language, entry.fileNaming))
+    return entry.fileNaming;
+  if (fallback && isFileNamingAllowed(entry.language, fallback)) return fallback;
+  return LANGUAGE_FILE_NAMING[entry.language][0]!;
+}
+
+/** Stamp the effective naming on every workspace so bootstrap.config.json records it. */
+export function withResolvedFileNaming<
+  T extends { language: Language; fileNaming?: FileNamingConvention },
+>(entries: T[], fallback?: FileNamingConvention): T[] {
+  return entries.map((entry) => ({ ...entry, fileNaming: resolveFileNaming(entry, fallback) }));
+}
+
+/** "apps/web: kebab-case, apps/api: snake_case" summary for generated docs. */
+export function describeWorkspaceFileNaming(
+  workspace: {
+    apps: { name: string; language: Language; fileNaming?: FileNamingConvention }[];
+    packages: { name: string; language: Language; fileNaming?: FileNamingConvention }[];
+  },
+  fallback?: FileNamingConvention,
+): string {
+  const items = [
+    ...workspace.apps.map((e) => ({ path: `apps/${e.name}`, e })),
+    ...workspace.packages.map((e) => ({ path: `packages/${e.name}`, e })),
+  ].map(({ path, e }) => `${path}: ${resolveFileNaming(e, fallback)}`);
+  return items.length ? items.join(', ') : (fallback ?? 'kebab-case');
+}
+
 export const TEST_FILE_ORGANIZATIONS: {
   id: TestFileOrganization;
   label: string;

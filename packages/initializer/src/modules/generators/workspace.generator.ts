@@ -1,6 +1,7 @@
 import { scaffoldHexagonalBackend } from './backend-layout.generator.js';
 import { scaffoldWebHealthPanel } from './health-panel.generator.js';
 import { scaffoldViteEntry } from './vite-app.generator.js';
+import { scaffoldTauriShell, tauriNxTargets } from './desktop-app.generator.js';
 import { rustPackageName, scaffoldRustContracts } from './rust-contracts.generator.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -13,12 +14,13 @@ import type {
   WorkspaceKind,
 } from '../../types/index.js';
 import { getPinnedVersion } from '../catalog/index.js';
+import { resolveFileNaming } from '../architecture/index.js';
 import {
   GO_HEALTH_RESPONSE,
   renderGoBackend,
   renderRustBackend,
 } from './native-backend.generator.js';
-import { nativeTargets } from './native.generator.js';
+import { hasRustCrates, nativeTargets } from './native.generator.js';
 
 const BACKEND_FRAMEWORKS = new Set<Framework>([
   'hono',
@@ -34,7 +36,8 @@ const BACKEND_FRAMEWORKS = new Set<Framework>([
   'hyper',
 ]);
 
-const WEB_FRAMEWORKS = new Set<Framework>(['nextjs', 'react-vite', 'nuxtjs', 'tauri']);
+const WEB_FRAMEWORKS = new Set<Framework>(['nextjs', 'react-vite', 'nuxtjs']);
+const DESKTOP_FRAMEWORKS = new Set<Framework>(['tauri']);
 const MOBILE_FRAMEWORKS = new Set<Framework>(['react-native', 'lynx']);
 
 export function resolveRootLinter(config: BootstrapConfig): RootLinter {
@@ -57,6 +60,7 @@ export function inferWorkspaceKind(
   if (entry.name === 'contracts') return 'contracts';
   if (BACKEND_FRAMEWORKS.has(entry.framework)) return 'backend';
   if (WEB_FRAMEWORKS.has(entry.framework)) return 'web';
+  if (DESKTOP_FRAMEWORKS.has(entry.framework)) return 'desktop';
   if (MOBILE_FRAMEWORKS.has(entry.framework)) return 'mobile';
   if (entry.framework === 'ink') return 'cli';
   return bucket === 'app' ? 'backend' : 'library';
@@ -914,7 +918,9 @@ export default function RootLayout({ children }: { children?: React.ReactNode })
     return created;
   }
 
-  // React Vite / Nuxt / Generic Web skeleton
+  // React Vite / Tauri (React Vite frontend) / Nuxt / Generic Web skeleton
+  const tauri = app.framework === 'tauri';
+  const viteReact = app.framework === 'react-vite' || tauri;
   await fs.mkdir(path.join(appDir, 'src', '__tests__'), { recursive: true });
   const pkgJson = {
     name: `${scope}/${app.name}`,
@@ -927,6 +933,9 @@ export default function RootLayout({ children }: { children?: React.ReactNode })
       typecheck: app.framework === 'nuxtjs' ? 'nuxt typecheck' : 'tsc --noEmit -p tsconfig.json',
       test: 'vitest run',
       start: app.framework === 'nuxtjs' ? 'nuxt start' : 'vite preview',
+      ...(tauri
+        ? { tauri: 'tauri', 'desktop:dev': 'tauri dev', 'desktop:build': 'tauri build' }
+        : {}),
     },
     dependencies: {
       ...(contractsPkgName ? { [contractsPkgName]: wsVer } : {}),
@@ -935,13 +944,15 @@ export default function RootLayout({ children }: { children?: React.ReactNode })
         : {
             react: getPinnedVersion('react'),
             'react-dom': getPinnedVersion('react-dom'),
+            ...(tauri ? { '@tauri-apps/api': getPinnedVersion('@tauri-apps/api') } : {}),
           }),
     },
     devDependencies: {
       ...(app.framework !== 'nuxtjs'
         ? { vite: getPinnedVersion('vite') }
         : { 'vue-tsc': getPinnedVersion('vue-tsc') }),
-      ...(app.framework === 'react-vite'
+      ...(tauri ? { '@tauri-apps/cli': getPinnedVersion('@tauri-apps/cli') } : {}),
+      ...(viteReact
         ? {
             'react-test-renderer': getPinnedVersion('react-test-renderer'),
             '@types/react-test-renderer': getPinnedVersion('@types/react-test-renderer'),
@@ -978,9 +989,15 @@ export default function RootLayout({ children }: { children?: React.ReactNode })
     )}\n`,
     'utf-8',
   );
+  const projectJson = buildProjectJson(scope, app.name, 'application', app);
+  if (tauri)
+    projectJson.targets = {
+      ...(projectJson.targets as Record<string, unknown>),
+      ...tauriNxTargets(relBase),
+    };
   await fs.writeFile(
     path.join(appDir, 'project.json'),
-    `${JSON.stringify(buildProjectJson(scope, app.name, 'application', app), null, 2)}\n`,
+    `${JSON.stringify(projectJson, null, 2)}\n`,
     'utf-8',
   );
   await fs.writeFile(
@@ -995,7 +1012,9 @@ export default function RootLayout({ children }: { children?: React.ReactNode })
   );
   await fs.writeFile(
     path.join(appDir, 'README.md'),
-    `# ${scope}/${app.name}\n\nWeb Sample App (${app.framework}).\n`,
+    tauri
+      ? `# ${scope}/${app.name}\n\nTauri v2 desktop app with a React + Vite frontend.\n\n- \`desktop:dev\` — run the desktop shell (requires the Rust toolchain and Tauri system prerequisites).\n- \`desktop:build\` — bundle installers from \`src-tauri/\`.\n- \`build\` / \`test\` — frontend-only, so CI does not need Rust.\n- \`nx run ${scope}/${app.name}:cargo-test\` — Rust command tests.\n\nThe API health panel uses the Vite \`/health\` proxy in development; packaged builds call commands through \`src/desktop-bridge.ts\`.\n`
+      : `# ${scope}/${app.name}\n\nWeb Sample App (${app.framework}).\n`,
     'utf-8',
   );
 
@@ -1007,13 +1026,14 @@ export default function RootLayout({ children }: { children?: React.ReactNode })
     `${relBase}/src/__tests__/app.test.ts`,
     `${relBase}/README.md`,
   );
-  if (app.framework === 'react-vite') {
+  if (viteReact) {
     created.push(
       ...(await scaffoldViteEntry(appDir, config.project.name, contractsPkgName)).map(
         (file) => `${relBase}/${file}`,
       ),
     );
   }
+  if (tauri) created.push(...(await scaffoldTauriShell(appDir, relBase, app, config)));
   if (app.framework === 'nuxtjs') {
     await fs.writeFile(
       path.join(appDir, 'nuxt.config.ts'),
@@ -1318,7 +1338,7 @@ export async function scaffoldWorkspaceApp(
   if (kind === 'backend') {
     return scaffoldBackendApp(appDir, relBase, app, config, contractsPkgName);
   }
-  if (kind === 'web') {
+  if (kind === 'web' || kind === 'desktop') {
     return scaffoldWebSampleApp(appDir, relBase, app, config, contractsPkgName, hasUiWeb);
   }
   return scaffoldGenericWorkspace(appDir, relBase, app, 'app', config);
@@ -1360,7 +1380,7 @@ run_install() {
 }
 
 run_checks() {
-  ${prettier ? `log "2/6 Checking root Prettier formatting..."\n  \${RUN} format:check` : 'log "2/6 Prettier skipped"'}
+  ${prettier ? `log "2/6 Checking root formatting (Prettier${hasRustCrates(config) ? ' + rustfmt' : ''})..."\n  \${RUN} format:check` : hasRustCrates(config) ? `log "2/6 Checking Rust formatting (rustfmt)..."\n  \${RUN} format:rust:check` : 'log "2/6 Prettier skipped"'}
   ${linter !== 'none' ? `log "3/6 Running root-only linter (${linter})..."\n  \${RUN} lint` : 'log "3/6 Root linter skipped"'}
   log "4/6 Running workspace typecheck..."
   \${RUN} typecheck
@@ -1404,20 +1424,20 @@ esac
   const appsList = config.workspace.apps
     .map(
       (a) =>
-        `- \`apps/${a.name}\` — **${inferWorkspaceKind(a, 'app')}** (${a.language} / ${a.framework})`,
+        `- \`apps/${a.name}\` — **${inferWorkspaceKind(a, 'app')}** (${a.language} / ${a.framework}, files: ${resolveFileNaming(a, config.architecture.fileNaming)})`,
     )
     .join('\n');
   const pkgsList = [
     ...config.workspace.packages.map(
       (p) =>
-        `- \`packages/${p.name}\` — **${inferWorkspaceKind(p, 'package')}** (${p.language} / ${p.framework})`,
+        `- \`packages/${p.name}\` — **${inferWorkspaceKind(p, 'package')}** (${p.language} / ${p.framework}, files: ${resolveFileNaming(p, config.architecture.fileNaming)})`,
     ),
     ...uiPackagesCreated.map((u) => `- \`packages/${u}\` — **separated UI package** (TypeScript)`),
   ].join('\n');
 
   const pipelineDoc = `# External Pipeline & Workspace Architecture — ${config.project.name}
 
-> Generated by **little.bootstrapper** (${config.architecture.pattern} / ${config.architecture.folderOrganization} / ${config.architecture.fileNaming})
+> Generated by **little.bootstrapper** (${config.architecture.pattern} / ${config.architecture.folderOrganization})
 
 ## 1. Workspace Topology
 

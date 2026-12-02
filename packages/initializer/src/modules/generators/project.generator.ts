@@ -8,11 +8,21 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { BootstrapConfig, Framework } from '../../types/index.js';
-import { getPinnedVersion } from '../catalog/index.js';
+import {
+  getPinnedVersion,
+  resolveNodeVersionForConfig,
+  shouldShipNvmrc,
+} from '../catalog/index.js';
+import { describeWorkspaceFileNaming } from '../architecture/index.js';
 import { generateUniversalAIEcosystem } from './ai-ecosystem.generator.js';
 import { generateMcpConfig } from './mcp.generator.js';
 import { generateModule } from './module.generator.js';
-import { hasNativeWorkspaces, nativePlugins, scaffoldNativeTooling } from './native.generator.js';
+import {
+  hasNativeWorkspaces,
+  hasRustCrates,
+  nativePlugins,
+  scaffoldNativeTooling,
+} from './native.generator.js';
 import { WorkspaceEntrySchema } from '../validation/index.js';
 import {
   isPrettierEnabled,
@@ -452,6 +462,12 @@ async function writeProject(targetDir: string, config: BootstrapConfig): Promise
   );
   filesCreated.push('.gitignore');
 
+  // 1b. .nvmrc — pins the Node.js runtime for TypeScript projects (Bun ships its own runtime)
+  if (shouldShipNvmrc(config)) {
+    await fs.writeFile(path.join(targetDir, '.nvmrc'), `v${resolveNodeVersionForConfig(config)}\n`);
+    filesCreated.push('.nvmrc');
+  }
+
   // 2. CODEOWNERS
   if (config.project.codeowners) {
     const codeownersPath = path.join(targetDir, 'CODEOWNERS');
@@ -562,10 +578,16 @@ async function writeProject(targetDir: string, config: BootstrapConfig): Promise
               dev: 'nx run-many -t dev --parallel=100',
             }
           : {}),
+        ...(hasRustCrates(config)
+          ? {
+              'format:rust': 'nx run-many -t fmt',
+              'format:rust:check': 'nx run-many -t fmt-check',
+            }
+          : {}),
         ...(prettierEnabled
           ? {
-              format: 'prettier --write .',
-              'format:check': 'prettier --check .',
+              format: `prettier --write .${hasRustCrates(config) ? ' && nx run-many -t fmt' : ''}`,
+              'format:check': `prettier --check .${hasRustCrates(config) ? ' && nx run-many -t fmt-check' : ''}`,
             }
           : {}),
         pipeline: 'bash scripts/pipeline.sh --all',
@@ -815,10 +837,10 @@ async function writeProject(targetDir: string, config: BootstrapConfig): Promise
       ? `      - run: ${config.stack.packageManager} test:coverage\n`
       : '';
   const runCmd = config.stack.packageManager === 'npm' ? 'npm run' : config.stack.packageManager;
-  const nativeCiSteps = `${config.stack.languages.includes('golang') ? "      - uses: actions/setup-go@v5\n        with:\n          go-version: '1.23.x'\n          cache: false\n" : ''}${config.stack.languages.includes('rust') ? '      - uses: dtolnay/rust-toolchain@stable\n' : ''}${config.stack.frameworks.includes('foundry') ? '      - uses: foundry-rs/foundry-toolchain@v1\n' : ''}`;
+  const nativeCiSteps = `${config.stack.languages.includes('golang') ? "      - uses: actions/setup-go@v5\n        with:\n          go-version: '1.23.x'\n          cache: false\n" : ''}${hasRustCrates(config) ? '      - uses: dtolnay/rust-toolchain@stable\n        with:\n          components: rustfmt, clippy\n' : ''}${config.stack.frameworks.includes('foundry') ? '      - uses: foundry-rs/foundry-toolchain@v1\n' : ''}`;
   await fs.writeFile(
     path.join(workflowsDir, 'pr-validation.yml'),
-    `name: PR Validation & Pattern Gate\non:\n  pull_request:\n    branches: [main]\njobs:\n  validate:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-node@v4\n        with:\n          node-version: '22'\n${nativeCiSteps}${config.stack.packageManager === 'yarn' ? '      - run: corepack enable\n' : ''}      - run: ${config.stack.packageManager} install\n${
+    `name: PR Validation & Pattern Gate\non:\n  pull_request:\n    branches: [main]\njobs:\n  validate:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-node@v4\n        with:\n          ${shouldShipNvmrc(config) ? 'node-version-file: .nvmrc' : "node-version: '22'"}\n${nativeCiSteps}${config.stack.packageManager === 'yarn' ? '      - run: corepack enable\n' : ''}      - run: ${config.stack.packageManager} install\n${
       config.stack.languages.includes('golang')
         ? config.workspace.apps
             .concat(config.workspace.packages)
@@ -829,7 +851,7 @@ async function writeProject(targetDir: string, config: BootstrapConfig): Promise
             )
             .join('')
         : ''
-    }${prettierEnabled ? `      - run: ${runCmd} format:check\n` : ''}${rootLinter !== 'none' ? `      - run: ${runCmd} lint\n` : ''}      - run: ${runCmd} typecheck\n      - run: ${runCmd} build\n      - run: ${runCmd} test\n      - run: node scripts/validate.mjs\n${coverageCiStep}`,
+    }${prettierEnabled ? `      - run: ${runCmd} format:check\n` : hasRustCrates(config) ? `      - run: ${runCmd} format:rust:check\n` : ''}${rootLinter !== 'none' ? `      - run: ${runCmd} lint\n` : ''}      - run: ${runCmd} typecheck\n      - run: ${runCmd} build\n      - run: ${runCmd} test\n      - run: node scripts/validate.mjs\n${coverageCiStep}`,
     'utf-8',
   );
   await fs.writeFile(
@@ -871,12 +893,13 @@ ${hasNativeWorkspaces(config) ? '## Native workspace commands\n\nInstall Go / Ru
 ## Stack
 
 - **Languages**: ${config.stack.languages.join(', ')}
-- **Package Manager**: ${config.stack.packageManager}
+- **Package Manager**: ${config.stack.packageManager}${shouldShipNvmrc(config) ? `\n- **Node.js**: v${resolveNodeVersionForConfig(config)} (pinned in \`.nvmrc\`; run \`nvm use\` / \`fnm use\`, CI reads it via \`node-version-file\`)` : ''}
 - **Root Linter**: ${rootLinter} (root only)
-- **Root Formatter**: Prettier (${prettierEnabled ? 'enabled at root by default' : 'disabled'})
+- **Root Formatter**: Prettier (${prettierEnabled ? 'enabled at root by default' : 'disabled'})${hasRustCrates(config) ? '\n- **Rust Formatter**: rustfmt via root `rustfmt.toml` (stable options, `max_width = 100`) and `rust-toolchain.toml` (stable + rustfmt + clippy); run `format:rust` / `format:rust:check` (Nx `fmt` / `fmt-check` targets per crate)' : ''}
 - **Frameworks**: ${config.stack.frameworks.join(', ') || 'None'}
 - **Separated UI Packages**: ${uiPackagesCreated.map((u) => `packages/${u}`).join(', ') || 'None'}
-- **Architecture**: ${config.architecture.pattern} (${config.architecture.folderOrganization}, ${config.architecture.fileNaming})
+- **Architecture**: ${config.architecture.pattern} (${config.architecture.folderOrganization})
+- **File Naming**: ${describeWorkspaceFileNaming(config.workspace, config.architecture.fileNaming)}
 - **Test Coverage**: ${coverage.enabled ? `Enabled (${coverage.threshold}% threshold)` : 'Disabled'}
 - **AI Agents**: ${config.stack.agents.join(', ')}
 
