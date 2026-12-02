@@ -71,7 +71,7 @@ jobs:
       - name: Publish @lfscamargo/little.bootstrapper to GitHub Packages
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm publish packages/initializer
+        run: npm publish ./packages/initializer
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
