@@ -89,7 +89,7 @@ yarn test:e2e
 # Launch the little.bootstrapper React Ink CLI
 yarn cli
 
-# Install locally into ~/.local/bin (installs `little-bootstrapper` & `planet-express`)
+# Install locally into ~/.local/bin (installs `little-bootstrapper`)
 yarn install:local
 # Uninstall from ~/.local/bin
 yarn uninstall:local

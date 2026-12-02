@@ -7,8 +7,8 @@ BIN_DIR="${HOME}/.local/bin"
 CLI_ENTRY="${REPO_ROOT}/packages/initializer/dist/cli.js"
 
 if [[ "${1:-}" == "--uninstall" ]]; then
-  rm -f "${BIN_DIR}/little-bootstrapper" "${BIN_DIR}/planet-express"
-  echo "Removed little-bootstrapper and planet-express from ${BIN_DIR}."
+  rm -f "${BIN_DIR}/little-bootstrapper"
+  echo "Removed little-bootstrapper from ${BIN_DIR}."
   exit 0
 fi
 
@@ -35,12 +35,10 @@ EOF
 }
 
 install_wrapper "little-bootstrapper"
-install_wrapper "planet-express"
 
 echo ""
 echo "✅ Good news, everyone! Installed locally to ${BIN_DIR}:"
 echo "   • ${BIN_DIR}/little-bootstrapper"
-echo "   • ${BIN_DIR}/planet-express"
 echo ""
 
 case ":${PATH}:" in
