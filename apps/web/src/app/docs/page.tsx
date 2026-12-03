@@ -155,7 +155,7 @@ export default function DocsPage() {
                   Codex, and Cursor:
                 </p>
                 <p className="font-mono text-xs text-teal-600 dark:text-teal-400">
-                  AGENTS.md • CLAUDE.md • .agent/rules/ • .cursor/rules/ • .opencode/ • .codex/
+                  AGENTS.md • CLAUDE.md • .claude/ • .cursor/ • .agents/ • .codex/ • .opencode/
                 </p>
               </div>
             </div>

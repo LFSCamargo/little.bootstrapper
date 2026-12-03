@@ -12,7 +12,7 @@ interface Feature {
 }
 
 const UI_PACKAGES = ['packages/ui-cli', 'packages/ui-web', 'packages/ui-mobile'];
-const AGENT_BRIDGES = ['AGENTS.md', 'CLAUDE.md', '.agent/', '.cursor/rules/', '.opencode/'];
+const AGENT_BRIDGES = ['AGENTS.md', 'CLAUDE.md', '.agents/', '.cursor/rules/', '.opencode/'];
 const VERIFIED_MCPS = [
   'nx',
   'nextjs-devtools',

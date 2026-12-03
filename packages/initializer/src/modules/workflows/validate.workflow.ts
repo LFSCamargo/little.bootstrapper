@@ -1,7 +1,14 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { getVerifiedMcpById, resolveRulesForProject } from '../catalog/index.js';
-import { loadBootstrapConfig } from '../generators/index.js';
+import {
+  AGENT_LAYOUTS,
+  findMirrorDrift,
+  loadBootstrapConfig,
+  planAgentMirrors,
+  ruleSummary,
+  skillDescription,
+} from '../generators/index.js';
 import { auditProjectVersions } from './update.workflow.js';
 import { detectCurrentSetup } from './normalize.workflow.js';
 
@@ -18,6 +25,39 @@ export interface PatternValidationReport {
   totalChecks: number;
   failedChecks: number;
   checks: PatternCheckResult[];
+}
+
+async function readText(file: string): Promise<string | null> {
+  try {
+    return await fs.readFile(file, 'utf-8');
+  } catch {
+    return null;
+  }
+}
+
+/** Agent pointer files must exist for every canonical rule/skill actually present in .ai/. */
+async function mirrorIssues(
+  targetDir: string,
+  agents: (keyof typeof AGENT_LAYOUTS)[],
+  ruleIds: string[],
+): Promise<string[]> {
+  const rules = [];
+  for (const id of ruleIds) {
+    const text = await readText(path.join(targetDir, '.ai', 'rules', `${id}.md`));
+    if (text !== null) rules.push({ id, summary: ruleSummary(text) });
+  }
+  const skills = [];
+  let skillDirs: string[] = [];
+  try {
+    skillDirs = await fs.readdir(path.join(targetDir, '.ai', 'skills'));
+  } catch {
+    // no skills
+  }
+  for (const id of skillDirs.sort()) {
+    const text = await readText(path.join(targetDir, '.ai', 'skills', id, 'SKILL.md'));
+    if (text !== null) skills.push({ id, description: skillDescription(text, id) });
+  }
+  return findMirrorDrift(targetDir, planAgentMirrors(agents, rules, skills));
 }
 
 const FORBIDDEN_DOC_PATTERNS = [
@@ -118,6 +158,7 @@ export async function validateProjectPatterns(targetDir: string): Promise<Patter
         aiIssues.push(`Missing configured AI agent adapter: ${agent}`);
       }
     }
+    aiIssues.push(...(await mirrorIssues(targetDir, cfg.stack.agents, expectedRules)));
   }
   checks.push({
     id: 'universal-ai-ecosystem',

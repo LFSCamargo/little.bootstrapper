@@ -126,7 +126,12 @@ export async function detectCurrentSetup(targetDir: string): Promise<DetectedSet
 
   const agents: AIAgent[] = [];
   if (await exists(path.join(targetDir, '.opencode'))) agents.push('opencode');
-  if (await exists(path.join(targetDir, '.agent'))) agents.push('antigravity');
+  if (
+    (await exists(path.join(targetDir, '.agents', 'rules'))) ||
+    (await exists(path.join(targetDir, '.agent')))
+  ) {
+    agents.push('antigravity');
+  }
   if (
     (await exists(path.join(targetDir, 'CLAUDE.md'))) ||
     (await exists(path.join(targetDir, '.claude')))

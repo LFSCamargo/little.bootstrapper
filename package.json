@@ -28,13 +28,15 @@
     "uninstall:local": "bash scripts/install-local.sh --uninstall",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "prepare": "husky"
+    "prepare": "husky",
+    "knip": "knip --workspace packages/initializer"
   },
   "devDependencies": {
     "@commitlint/cli": "19.8.1",
     "@commitlint/config-conventional": "19.8.1",
     "@types/node": "22.14.0",
     "husky": "9.1.7",
+    "knip": "6.49.0",
     "nx": "20.8.2",
     "prettier": "3.5.3",
     "typescript": "5.8.3"

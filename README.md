@@ -87,7 +87,7 @@ little-bootstrapper normalize --check --dir ../orbit
 
 |                                    |                                                                                                                                                                               |
 | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 🤖 **One AI context, five agents** | Canonical rules and skills live in `.ai/` and are bridged to `AGENTS.md`, `CLAUDE.md` + `.claude/`, `.cursor/rules/` and `.agent/`, so every agent follows the same playbook. |
+| 🤖 **One AI context, five agents** | Canonical rules and skills live in `.ai/` and are bridged to `AGENTS.md`, `CLAUDE.md` and small pointer files in `.claude/`, `.cursor/`, `.agents/`, `.codex/` and `.opencode/` that point back at `.ai/`, so every agent follows the same playbook. |
 | 🧭 **Application-type wizard**     | Pick CLI, Web, Desktop, Backend or Mobile first; the framework list and workspace kinds narrow to match.                                                                      |
 | 🧱 **Separated UI packages**       | CLI apps always get `packages/ui-cli` (Ink + `@inkjs/ui`) and web apps get `packages/ui-web` (shadcn + Aceternity). Apps import them instead of growing their own components. |
 | 🏛️ **Architecture you choose**     | Six architecture patterns, per-workspace file naming, three test layouts, a live folder preview, and Nx boundaries enforced from day one.                                     |
@@ -137,7 +137,7 @@ orbit/
 │   ├── ui-web/       # Shared web components
 │   └── contracts/    # Shared DTOs / schemas
 ├── .ai/              # Canonical rules & skills for every agent
-├── AGENTS.md  CLAUDE.md  .cursor/  .agent/
+├── AGENTS.md  CLAUDE.md  .claude/  .cursor/  .agents/  .codex/  .opencode/
 ├── mcp.json  .opengrep.yml  .gitleaks.toml
 ├── bootstrap.config.json
 └── nx.json

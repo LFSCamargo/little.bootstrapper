@@ -75,12 +75,21 @@ describe('little.bootstrapper CLI (E2E)', () => {
       ).rejects.toThrow();
       await expect(fs.access(path.join(projectDir, 'AGENTS.md'))).resolves.toBeUndefined();
       await expect(fs.access(path.join(projectDir, 'CLAUDE.md'))).resolves.toBeUndefined();
-      await expect(
-        fs.access(path.join(projectDir, '.agent/rules/universal.md')),
-      ).resolves.toBeUndefined();
+      // Agent folders hold pointer mirrors of .ai/ (no full-copy universal files, no .agent/)
+      await expect(fs.access(path.join(projectDir, '.agent'))).rejects.toThrow();
       await expect(
         fs.access(path.join(projectDir, '.cursor/rules/universal.mdc')),
-      ).resolves.toBeUndefined();
+      ).rejects.toThrow();
+      const cursorRules = await fs.readdir(path.join(projectDir, '.cursor/rules'));
+      const canonicalRules = await fs.readdir(path.join(projectDir, '.ai/rules'));
+      expect(cursorRules.sort()).toEqual(
+        canonicalRules.map((r) => r.replace(/\.md$/, '.mdc')).sort(),
+      );
+      const claudeSkill = await fs
+        .readFile(path.join(projectDir, '.claude/skills/spaghetti-checker/SKILL.md'), 'utf-8')
+        .catch(() => null);
+      if (claudeSkill !== null)
+        expect(claudeSkill).toContain('.ai/skills/spaghetti-checker/SKILL.md');
       await expect(fs.access(path.join(projectDir, 'Makefile'))).rejects.toThrow();
       const nxJson = JSON.parse(await fs.readFile(path.join(projectDir, 'nx.json'), 'utf-8')) as {
         plugins: string[];

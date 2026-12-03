@@ -12,11 +12,11 @@ import {
 import { Cpu, Layers, ShieldCheck, ArrowRight } from 'lucide-react';
 
 export const AGENTS = [
-  { name: 'Open Code', config: 'AGENTS.md + .opencode/' },
-  { name: 'Antigravity', config: '.agent/rules/ + .agent/skills/' },
+  { name: 'Open Code', config: 'AGENTS.md + opencode.json' },
+  { name: 'Antigravity', config: '.agents/rules/ + .agents/skills/' },
   { name: 'Claude', config: 'CLAUDE.md + .claude/rules/' },
-  { name: 'Codex', config: 'AGENTS.md + .codex/' },
-  { name: 'Cursor', config: '.cursor/rules/universal.mdc' },
+  { name: 'Codex', config: 'AGENTS.md + .codex/skills/' },
+  { name: 'Cursor', config: '.cursor/rules/*.mdc + .cursor/skills/' },
 ];
 
 // Character references with product context, rather than fictional endorsements.

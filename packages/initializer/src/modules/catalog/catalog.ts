@@ -163,16 +163,28 @@ export const AI_AGENTS: CatalogItem<AIAgent>[] = [
   {
     id: 'opencode',
     label: 'Open Code',
-    description: 'AGENTS.md + .opencode/ universal rules & skills',
+    description: 'AGENTS.md + opencode.json (.ai/rules) + .opencode/skills pointers',
   },
   {
     id: 'antigravity',
     label: 'Antigravity',
-    description: '.agent/rules + .agent/skills + .agent/workflows',
+    description: '.agents/rules + .agents/skills pointers to .ai/',
   },
-  { id: 'claude', label: 'Claude', description: 'CLAUDE.md + .claude/rules + .claude/skills' },
-  { id: 'codex', label: 'Codex', description: 'AGENTS.md + .codex/ instructions & skills' },
-  { id: 'cursor', label: 'Cursor', description: '.cursor/rules/*.mdc universal rules' },
+  {
+    id: 'claude',
+    label: 'Claude',
+    description: 'CLAUDE.md + .claude/rules + .claude/skills pointers to .ai/',
+  },
+  {
+    id: 'codex',
+    label: 'Codex',
+    description: 'AGENTS.md + .codex/skills + .agents/skills pointers',
+  },
+  {
+    id: 'cursor',
+    label: 'Cursor',
+    description: '.cursor/rules/*.mdc + .cursor/skills pointers to .ai/',
+  },
 ];
 
 export const FRAMEWORKS: CatalogItem<Framework>[] = [
