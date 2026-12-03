@@ -48,7 +48,7 @@ describe('.nvmrc generation (integration)', () => {
     }
   });
 
-  it('skips .nvmrc for Bun projects', async () => {
+  it('pins Bun, configures CI, and skips .nvmrc for Bun projects', async () => {
     const dir = await generate((config) => {
       config.stack.packageManager = 'bun';
       config.stack.nodeVersion = '24.1.0';
@@ -57,6 +57,8 @@ describe('.nvmrc generation (integration)', () => {
       await expect(fs.stat(path.join(dir, '.nvmrc'))).rejects.toThrow();
       const ci = await fs.readFile(path.join(dir, '.github/workflows/pr-validation.yml'), 'utf8');
       expect(ci).not.toContain('node-version-file');
+      expect(await fs.readFile(path.join(dir, '.bun-version'), 'utf8')).toBe('1.4.5\n');
+      expect(ci).toContain('bun-version-file: .bun-version');
     } finally {
       await fs.rm(dir, { recursive: true, force: true });
     }

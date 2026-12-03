@@ -58,6 +58,10 @@ describe('native workspace Nx plugins (integration)', () => {
       // Root workspace tooling
       expect(result.filesCreated).toContain('nx.json');
       expect(result.filesCreated).toContain('go.work');
+      expect(result.filesCreated).toContain('.go-version');
+      expect(await fs.readFile(path.join(dir, '.go-version'), 'utf8')).toBe('go1.23.12\n');
+      const ci = await fs.readFile(path.join(dir, '.github/workflows/pr-validation.yml'), 'utf8');
+      expect(ci).toContain("go-version: '1.23.12'");
       expect(result.filesCreated).toContain('Cargo.toml');
       expect(result.filesCreated).not.toContain('Makefile');
 

@@ -39,6 +39,9 @@ export interface GenerationResult {
   uiPackagesCreated: ('ui-cli' | 'ui-web' | 'ui-mobile')[];
 }
 
+const BUN_VERSION = '1.4.5';
+const GO_VERSION = '1.23.12';
+
 const WEB_FRAMEWORKS: Framework[] = [
   'nextjs',
   'react-vite',
@@ -474,6 +477,15 @@ async function writeProject(targetDir: string, config: BootstrapConfig): Promise
     filesCreated.push('.nvmrc');
   }
 
+  if (config.stack.packageManager === 'bun') {
+    await fs.writeFile(path.join(targetDir, '.bun-version'), `${BUN_VERSION}\n`);
+    filesCreated.push('.bun-version');
+  }
+  if (config.stack.languages.includes('golang')) {
+    await fs.writeFile(path.join(targetDir, '.go-version'), `go${GO_VERSION}\n`);
+    filesCreated.push('.go-version');
+  }
+
   // 2. CODEOWNERS
   if (config.project.codeowners) {
     const codeownersPath = path.join(targetDir, 'CODEOWNERS');
@@ -843,10 +855,14 @@ async function writeProject(targetDir: string, config: BootstrapConfig): Promise
       ? `      - run: ${config.stack.packageManager} test:coverage\n`
       : '';
   const runCmd = config.stack.packageManager === 'npm' ? 'npm run' : config.stack.packageManager;
-  const nativeCiSteps = `${config.stack.languages.includes('golang') ? "      - uses: actions/setup-go@v5\n        with:\n          go-version: '1.23.x'\n          cache: false\n" : ''}${hasRustCrates(config) ? '      - uses: dtolnay/rust-toolchain@stable\n        with:\n          components: rustfmt, clippy\n' : ''}${config.stack.frameworks.includes('foundry') ? '      - uses: foundry-rs/foundry-toolchain@v1\n' : ''}`;
+  const bunCiStep =
+    config.stack.packageManager === 'bun'
+      ? '      - uses: oven-sh/setup-bun@v2\n        with:\n          bun-version-file: .bun-version\n'
+      : '';
+  const nativeCiSteps = `${config.stack.languages.includes('golang') ? `      - uses: actions/setup-go@v5\n        with:\n          go-version: '${GO_VERSION}'\n          cache: false\n` : ''}${hasRustCrates(config) ? '      - uses: dtolnay/rust-toolchain@stable\n        with:\n          components: rustfmt, clippy\n' : ''}${config.stack.frameworks.includes('foundry') ? '      - uses: foundry-rs/foundry-toolchain@v1\n' : ''}`;
   await fs.writeFile(
     path.join(workflowsDir, 'pr-validation.yml'),
-    `name: PR Validation & Pattern Gate\non:\n  pull_request:\n    branches: [main]\njobs:\n  validate:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-node@v4\n        with:\n          ${shouldShipNvmrc(config) ? 'node-version-file: .nvmrc' : "node-version: '22'"}\n${nativeCiSteps}${config.stack.packageManager === 'yarn' ? '      - run: corepack enable\n' : ''}      - run: ${config.stack.packageManager} install\n${
+    `name: PR Validation & Pattern Gate\non:\n  pull_request:\n    branches: [main]\njobs:\n  validate:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-node@v4\n        with:\n          ${shouldShipNvmrc(config) ? 'node-version-file: .nvmrc' : "node-version: '22'"}\n${nativeCiSteps}${bunCiStep}${config.stack.packageManager === 'yarn' ? '      - run: corepack enable\n' : ''}      - run: ${config.stack.packageManager} install\n${
       config.stack.languages.includes('golang')
         ? config.workspace.apps
             .concat(config.workspace.packages)
